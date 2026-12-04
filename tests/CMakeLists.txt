@@ -100,3 +100,7 @@ if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     # The native programs the engine runs in the native pass test, those of the x64 tree's build.
     target_compile_definitions(wxl-host-gx-switch-x86 PRIVATE "WXL_HOST_NATIVE_EXTENSIONS=L\"${WXL_HOST_X64_BUILD_DIR}/Extensions\"")
 endif()
+
+# The installable package (cmake/WxlHostPackage.cmake) installed into the build folder, then a consumer project outside the tree
+# built against it alone: a dummy host plugin (x64) or extension (x86).
+add_subdirectory(package)

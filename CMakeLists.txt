@@ -28,6 +28,8 @@ else()
     message(FATAL_ERROR "unknown architecture (CMAKE_SIZEOF_VOID_P=${CMAKE_SIZEOF_VOID_P})")
 endif()
 message(STATUS "wxl-host: ${WXL_HOST_ARCH} tree")
+# The installable package WarcraftXLHost (wxl_docs: host/package.md): protocol, capture, kernels and, in x86, settings.
+include(WxlHostPackage)
 
 # Vulkan is optional. OFF: neither tree has any Vulkan code (the renderer, the switch with its wxl-vulkan extension, volk, VMA,
 # the shaders), DXC is not looked for, and the host runs with the client's Direct3D 9. The protocol is the same in both builds.
@@ -70,6 +72,8 @@ else()
         add_subdirectory(vulkan)
     endif()
 endif()
+
+wxl_host_package_install()
 
 add_subdirectory(tests)
 add_subdirectory(bench)

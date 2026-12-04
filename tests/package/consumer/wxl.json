@@ -1,0 +1,14 @@
+{
+  "manifest": 1,
+  "permissions": {
+    "low_level": true
+  },
+  "extension": {
+    "id": "wxl-package-consumer",
+    "version": "1.2.0",
+    "abi": "1.2",
+    "entry": "wxl-host-package-extension.dll",
+    "load": "engine"
+  },
+  "license": "GPL-3.0-or-later"
+}

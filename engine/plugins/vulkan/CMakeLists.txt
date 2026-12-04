@@ -20,7 +20,9 @@ add_library(wxl-host-vulkan64 SHARED
     src/switch/SwitchStatus.cpp)
 target_include_directories(wxl-host-vulkan64 PRIVATE src)
 # wxl-host-foundation: the histogram header of the switch's statistics (the plugin never calls the engine's log).
-target_link_libraries(wxl-host-vulkan64 PRIVATE wxl-host-render wxl-host-foundation wxl-host-protocol)
+# WarcraftXLHost::protocol and ::capture are the package's targets (cmake/WxlHostPackage.cmake); the render libraries and the foundation
+# are the engine's own.
+target_link_libraries(wxl-host-vulkan64 PRIVATE wxl-host-render wxl-host-foundation WarcraftXLHost::protocol WarcraftXLHost::capture)
 wxl_host_target_options(wxl-host-vulkan64)
 set_target_properties(wxl-host-vulkan64 PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:wxl-host64>")
 

@@ -41,9 +41,15 @@ wxl_host_kernel_level(wxl-host-kernels-avx512 "${wxl_host_flags_avx512}" src/Has
 add_library(wxl-host-kernels STATIC src/Kernels.cpp
     $<TARGET_OBJECTS:wxl-host-kernels-sse2> $<TARGET_OBJECTS:wxl-host-kernels-sse42>
     $<TARGET_OBJECTS:wxl-host-kernels-avx2> $<TARGET_OBJECTS:wxl-host-kernels-avx512>)
-target_include_directories(wxl-host-kernels PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(wxl-host-kernels PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>"
+                           PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(wxl-host-kernels PUBLIC wxl-host-protocol)
 wxl_host_target_options(wxl-host-kernels STANDARD 20)
+
+# The installable package (cmake/WxlHostPackage.cmake): WarcraftXLHost::kernels, in both trees. The library carries its variants
+# and the xxHash code they use; no third-party header is part of its public interface.
+wxl_host_package_target(wxl-host-kernels kernels)
+wxl_host_package_headers("${CMAKE_CURRENT_SOURCE_DIR}/include/wxl/host/kernels" wxl/host)
 
 # The objects built with an /arch above the base, for the wxl-host-kernels-odr test (tests/CMakeLists.txt).
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/arch-objects-$<CONFIG>.txt"

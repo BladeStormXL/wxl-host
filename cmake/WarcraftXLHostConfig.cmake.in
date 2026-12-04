@@ -1,0 +1,36 @@
+# Package config of WarcraftXLHost (wxl_docs: host/package.md).
+#
+# The prefix holds an export file per architecture; the one that matches the consumer's pointer size is loaded:
+#   64-bit: WarcraftXLHost::protocol, ::capture, ::kernels
+#   32-bit: WarcraftXLHost::protocol, ::capture, ::kernels, ::settings (and the SDK, which ::settings needs)
+# Static libraries are built with the static C runtime (MultiThreaded, MultiThreadedDebug in Debug): a consumer built with MSVC sets
+# CMAKE_MSVC_RUNTIME_LIBRARY the same way.
+
+@PACKAGE_INIT@
+
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(WarcraftXLHost_ARCH x64)
+elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(WarcraftXLHost_ARCH x86)
+else()
+    set(WarcraftXLHost_FOUND FALSE)
+    set(WarcraftXLHost_NOT_FOUND_MESSAGE "WarcraftXLHost: the pointer size is unknown (enable a language before find_package).")
+    return()
+endif()
+
+set(_wxl_host_targets_file "${CMAKE_CURRENT_LIST_DIR}/WarcraftXLHostTargets-${WarcraftXLHost_ARCH}.cmake")
+if(NOT EXISTS "${_wxl_host_targets_file}")
+    set(WarcraftXLHost_FOUND FALSE)
+    set(WarcraftXLHost_NOT_FOUND_MESSAGE "WarcraftXLHost: this prefix has no ${WarcraftXLHost_ARCH} libraries (install the ${WarcraftXLHost_ARCH} tree into it).")
+    return()
+endif()
+
+if(WarcraftXLHost_ARCH STREQUAL "x86")
+    include(CMakeFindDependencyMacro)
+    find_dependency(WarcraftXL @WXL_HOST_PACKAGE_SDK_VERSION@)
+endif()
+
+include("${_wxl_host_targets_file}")
+unset(_wxl_host_targets_file)
+
+check_required_components(WarcraftXLHost)
