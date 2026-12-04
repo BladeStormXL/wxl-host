@@ -344,34 +344,36 @@ wxl_host_add_test(wxl-host-native-scene-tests SOURCES ${wxl_host_render_tests}/N
 add_dependencies(wxl-host-native-scene-tests wxl-host-native-scene-programs wxl-host-native-volume-programs)
 target_compile_definitions(wxl-host-native-scene-tests PRIVATE "WXL_HOST_NATIVE_SCENE_TEST_ROOT=\"${wxl_host_volume_root}\"")
 
-# An extension's native program against its CPU twin. wxl-modern-adt's colour grading (its
+# An extension's native program against its CPU twin. wxl-modern-scene's colour grading (its
 # shaders/native/grade.hlsl built here with the flags of NativeShaders.cmake, the ones its own build uses, into a folder of
-# the test's own, <build>/native-tests/wxl-modern-adt/shaders, never <build>/Extensions; its src/grade/ColorGrade.cpp
-# compiled into the test) run on a mosaic of known colours. WXL_HOST_MODERN_ADT_DIR names a checkout of wxl-modern-adt (default:
-# beside this repository); without one the test is not made. WXL_HOST_GRADE_BLP: a retail table it grades with too.
-set(WXL_HOST_MODERN_ADT_DIR "" CACHE PATH "A wxl-modern-adt checkout, for the colour grading's native program test")
-if(NOT WXL_HOST_MODERN_ADT_DIR AND EXISTS "${PROJECT_SOURCE_DIR}/../wxl-modern-adt/shaders/native")
-    set(WXL_HOST_MODERN_ADT_DIR "${PROJECT_SOURCE_DIR}/../wxl-modern-adt")
+# the test's own, <build>/native-tests/wxl-modern-scene/shaders, never <build>/Extensions; its src/post/ColorGrade.cpp
+# compiled into the test) run on a mosaic of known colours. WXL_HOST_MODERN_SCENE_DIR names a checkout of wxl-modern-scene
+# (default: beside this repository); without one, or without the SDK's wxl/abi/Light.h on the prefix path, the test is not
+# made. WXL_HOST_GRADE_BLP: a retail table it grades with too.
+set(WXL_HOST_MODERN_SCENE_DIR "" CACHE PATH "A wxl-modern-scene checkout, for the colour grading's native program test")
+if(NOT WXL_HOST_MODERN_SCENE_DIR AND EXISTS "${PROJECT_SOURCE_DIR}/../wxl-modern-scene/shaders/native")
+    set(WXL_HOST_MODERN_SCENE_DIR "${PROJECT_SOURCE_DIR}/../wxl-modern-scene")
 endif()
 set(WXL_HOST_GRADE_BLP ""
     CACHE FILEPATH "A retail colour grading table (BLP2 strip) the colour grading test also grades with")
-if(WXL_HOST_MODERN_ADT_DIR AND EXISTS "${WXL_HOST_MODERN_ADT_DIR}/shaders/native/grade.hlsl")
+find_path(WXL_HOST_SDK_INCLUDE_DIR wxl/abi/Light.h DOC "The WarcraftXL SDK's include folder, for the colour grading test")
+if(WXL_HOST_MODERN_SCENE_DIR AND EXISTS "${WXL_HOST_MODERN_SCENE_DIR}/shaders/native/grade.hlsl" AND WXL_HOST_SDK_INCLUDE_DIR)
     set(wxl_host_grade_root "${CMAKE_BINARY_DIR}/native-tests")
-    set(wxl_host_grade_spv "${wxl_host_grade_root}/wxl-modern-adt/shaders/grade.spv")
+    set(wxl_host_grade_spv "${wxl_host_grade_root}/wxl-modern-scene/shaders/grade.spv")
     add_custom_command(OUTPUT "${wxl_host_grade_spv}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${wxl_host_grade_root}/wxl-modern-adt/shaders"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${wxl_host_grade_root}/wxl-modern-scene/shaders"
         COMMAND "${WXL_HOST_DXC_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.3 -HV 2021 -Zpr -O3 -WX -T ps_6_6 -E PsMain
-                -Fo "${wxl_host_grade_spv}" "${WXL_HOST_MODERN_ADT_DIR}/shaders/native/grade.hlsl"
-        DEPENDS "${WXL_HOST_MODERN_ADT_DIR}/shaders/native/grade.hlsl"
-        COMMENT "native program wxl-modern-adt/grade (colour grading test) -> SPIR-V"
+                -Fo "${wxl_host_grade_spv}" "${WXL_HOST_MODERN_SCENE_DIR}/shaders/native/grade.hlsl"
+        DEPENDS "${WXL_HOST_MODERN_SCENE_DIR}/shaders/native/grade.hlsl"
+        COMMENT "native program wxl-modern-scene/grade (colour grading test) -> SPIR-V"
         VERBATIM)
     add_custom_target(wxl-host-native-grade-program DEPENDS "${wxl_host_grade_spv}")
-    wxl_host_add_test(wxl-host-native-grade-tests SOURCES ${wxl_host_render_tests}/NativeGradeTest.cpp "${WXL_HOST_MODERN_ADT_DIR}/src/grade/ColorGrade.cpp"
+    wxl_host_add_test(wxl-host-native-grade-tests SOURCES ${wxl_host_render_tests}/NativeGradeTest.cpp "${WXL_HOST_MODERN_SCENE_DIR}/src/post/ColorGrade.cpp"
                 LINK wxl-host-render wxl-host-dep-doctest)
-    target_include_directories(wxl-host-native-grade-tests PRIVATE "${WXL_HOST_MODERN_ADT_DIR}/src")
+    target_include_directories(wxl-host-native-grade-tests PRIVATE "${WXL_HOST_MODERN_SCENE_DIR}/src" "${WXL_HOST_SDK_INCLUDE_DIR}")
     add_dependencies(wxl-host-native-grade-tests wxl-host-native-grade-program)
     target_compile_definitions(wxl-host-native-grade-tests PRIVATE "WXL_HOST_NATIVE_TEST_ROOT=\"${wxl_host_grade_root}\"" "WXL_HOST_GRADE_BLP=\"${WXL_HOST_GRADE_BLP}\"")
-    message(STATUS "wxl-host: colour grading test against ${WXL_HOST_MODERN_ADT_DIR}")
+    message(STATUS "wxl-host: colour grading test against ${WXL_HOST_MODERN_SCENE_DIR}")
 endif()
 
 # The same for wxl-modern-adt's retail height fog (its shaders/native/fog.hlsl, which includes its

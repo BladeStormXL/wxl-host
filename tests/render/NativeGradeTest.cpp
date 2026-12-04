@@ -1,6 +1,6 @@
-// wxl-modern-adt's colour grading as a native program, "wxl-modern-adt/grade" (its shaders/native/grade.hlsl, built here by
+// wxl-modern-scene's colour grading as a native program, "wxl-modern-scene/grade" (its shaders/native/grade.hlsl, built here by
 // DXC with the flags of NativeShaders.cmake, as that extension's build does), run by the runner (replay/NativePasses.cpp) on
-// a mosaic of known colours with its lookup tables as GX textures of the stream, against its CPU twin, grade/ColorGrade.cpp
+// a mosaic of known colours with its lookup tables as GX textures of the stream, against its CPU twin, post/ColorGrade.cpp
 // of the same checkout (Grade(), the arithmetic its Direct3D 9 pass follows): every pixel at most 1/255 apart on a channel,
 // no message of the validation layer.
 //
@@ -19,7 +19,7 @@
 #include "wxl/host/capture/Writer.hpp"
 #include "wxl/host/render/GxReplay.hpp"
 
-#include "grade/ColorGrade.hpp"
+#include "post/ColorGrade.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -33,7 +33,7 @@
 
 namespace {
     namespace cap = wxl::host::capture;
-    namespace grade = wxl_modern_adt::grade;
+    namespace grade = scene::post::grade;
 
     /// A strip of N slices whose texel (slice b, column r, row g) holds f(r, g, b) of [0, 1], as B,G,R,A bytes.
     template <class F>
@@ -171,10 +171,10 @@ namespace {
             cap::NativePassRecord record{};
             record.abi        = cap::kNativePassAbi;
             record.flags      = cap::kNativePassReadsScene;
-            record.nameBytes  = static_cast<uint32_t>(std::strlen("wxl-modern-adt/grade"));
+            record.nameBytes  = static_cast<uint32_t>(std::strlen("wxl-modern-scene/grade"));
             record.paramBytes = sizeof(params);
             record.inputCount = c.b ? 2u : 1u;
-            cap::WriteNativePass(w8, record, refs, params, "wxl-modern-adt/grade");
+            cap::WriteNativePass(w8, record, refs, params, "wxl-modern-scene/grade");
         }
         if (shot) {
             const grade::Strip    sa = c.a->Strip();
@@ -226,7 +226,7 @@ namespace {
     }
 }
 
-TEST_CASE("native passes: wxl-modern-adt/grade gives its CPU twin's pixels (grade/ColorGrade.cpp)")
+TEST_CASE("native passes: wxl-modern-scene/grade gives its CPU twin's pixels (post/ColorGrade.cpp)")
 {
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "wxl_host_native_grade_gpu_test";
     std::error_code             ec;
