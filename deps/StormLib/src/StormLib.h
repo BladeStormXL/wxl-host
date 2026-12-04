@@ -1146,7 +1146,7 @@ int    WINAPI SCompCompress   (void * pvOutBuffer, int * pcbOutBuffer, void * pv
 int    WINAPI SCompDecompress (void * pvOutBuffer, int * pcbOutBuffer, void * pvInBuffer, int cbInBuffer);
 int    WINAPI SCompDecompress2(void * pvOutBuffer, int * pcbOutBuffer, void * pvInBuffer, int cbInBuffer);
 
-// Local change (wxl-host, card 755): the zlib sectors' inflater. SCompInflateZlib is the bundled
+// Local change (wxl-host): the zlib sectors' inflater. SCompInflateZlib is the bundled
 // zlib's; SCompSetInflate replaces it for every later read (NULL: zlib again). Set before any archive is read.
 typedef int (WINAPI * SCOMP_INFLATE)(void * pvOutBuffer, int * pcbOutBuffer, void * pvInBuffer, int cbInBuffer);
 int    WINAPI SCompInflateZlib(void * pvOutBuffer, int * pcbOutBuffer, void * pvInBuffer, int cbInBuffer);

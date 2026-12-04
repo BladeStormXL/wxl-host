@@ -160,7 +160,7 @@ void Compress_ZLIB(void * pvOutBuffer, int * pcbOutBuffer, void * pvInBuffer, in
     }
 }
 
-// Local change (wxl-host, card 755, deps/README.md): the original zlib path is kept as
+// Local change (wxl-host, deps/README.md): the original zlib path is kept as
 // SCompInflateZlib; Decompress_ZLIB calls the program's inflater when one is set by SCompSetInflate.
 static SCOMP_INFLATE PfnInflate = NULL;
 
