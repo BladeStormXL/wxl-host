@@ -3,16 +3,20 @@
 
 #include "bridges/HostBridge.hpp"
 
-#include "api/HostTerminal.hpp"
 #include "wxl/host/protocol/PluginOpcodes.hpp"
 #include "wxl/host/terminal/TerminalLink.hpp"
 
+#include <wxl/Host.hpp>
 #include <wxl/wxl.hpp>
 
 #include <windows.h>
 
 #include <cstdio>
 #include <string>
+
+static_assert(WXL_HOST_MESSAGE_FIRST == wxl::host::protocol::plugins::kPluginOpcodeMin &&
+                  WXL_HOST_MESSAGE_LAST == wxl::host::protocol::plugins::kPluginOpcodeMax,
+              "the SDK's message range is the protocol's plugin range");
 
 namespace wxl::host::terminal::hostbridge
 {
@@ -83,7 +87,7 @@ namespace wxl::host::terminal::hostbridge
                 s.link->CallCopy(callKind, request, requestBytes, reply, replyCap, outReplyBytes, data, dataCap, outDataBytes, timeoutMs));
         }
 
-        int __cdecl ApiOnMessage(uint16_t messageId, WXL_HostTermMessageFn fn, void* user)
+        int __cdecl ApiOnMessage(uint16_t messageId, WXL_HostTerminalMessageFn fn, void* user)
         {
             State& s = S();
             if (!s.link || messageId < protocol::plugins::kPluginOpcodeMin || messageId > protocol::plugins::kPluginOpcodeMax)
@@ -128,7 +132,7 @@ namespace wxl::host::terminal::hostbridge
         State& s      = S();
         s.link        = &link;
         s.hostDirUtf8 = WideToUtf8(hostFolder);
-        if (!wxl::Publish<HostTerminal>(&g_table))
+        if (!wxl::Publish<wxl::Host>(&g_table))
         {
             wxl::Log::Warn("host bridge: {} v{} not published (the core refused)", WXL_HOST_TERMINAL_API_NAME, WXL_HOST_TERMINAL_API_VERSION);
             return false;
