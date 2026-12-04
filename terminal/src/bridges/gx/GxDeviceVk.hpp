@@ -24,7 +24,7 @@ namespace wxl::host::terminal::gx::vkdevice
 {
     using FatalFn = void (*)(const char* reason);
 
-    /// The engine's answers (RenderGpuReply, GxSwitchStatus) handled; before the engine's launch.
+    /// The Vulkan plugin's answers (the plugin messages RenderGpuReply and GxSwitchStatus) handled; before the engine's launch.
     void RegisterMessages(TerminalLink& link);
 
     /// The factory registered with wxl.graphics.device (v2); in WXL_Load, before the client makes its device.

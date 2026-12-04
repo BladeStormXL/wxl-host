@@ -1,10 +1,10 @@
 // The terminal's side of the Vulkan switch, without the SDK: the display device and the session with the engine.
 // The extension (GxDeviceVk.cpp) and its test without Wow.exe (tests/terminal/GxSwitchTest.cpp) share it.
 //
-//   - asks the engine which GPU it renders on (RenderGpuQuery: the floor, the LUID, the keyed mutex);
+//   - asks the engine's Vulkan plugin which GPU it renders on (RenderGpuQuery: the floor, the LUID, the keyed mutex);
 //   - makes a D3D11 device on that very adapter (the condition of the sharing) and, with a window, a flip swap chain;
 //   - makes two D3D11 textures shared by NT handles with a keyed mutex, duplicated into the engine;
-//   - makes the GXST stream section the GX stream is written into, and starts the engine's session (GxSwitchStart);
+//   - makes the GXST stream section the GX stream is written into, and starts the plugin's session (GxSwitchStart);
 //   - shows a frame: waits until the engine published it (the same frame), acquires key 1, copies the image
 //     into the back buffer, releases key 0, presents.
 // Nothing falls back: every failure is returned with its reason, and the caller stops the game.
@@ -101,7 +101,9 @@ namespace wxl::host::terminal::gx::sw
         SwitchDisplay(const SwitchDisplay&)            = delete;
         SwitchDisplay& operator=(const SwitchDisplay&) = delete;
 
-        /// RenderGpuReply and GxSwitchStatus handlers; before the engine's launch.
+        /// RenderGpuReply and GxSwitchStatus handlers, registered as plugin messages (the Vulkan plugin's, VulkanOpcodes.hpp);
+        /// before the engine's launch. The plugin itself is loaded by LoadVulkanPlugin (VulkanPlugin.hpp) once the engine is up
+        /// and before Start.
         void Register();
 
         /// The whole start, in its order; `hwnd` may be null (no swap chain: the images are only read back, tests).
@@ -208,6 +210,10 @@ namespace wxl::host::terminal::gx::sw
         double             StartMs() const { return m_startMs; }
 
     private:
+        // The plugin's messages, called on the link's receiver thread.
+        static void __cdecl OnGpuReply(void* user, uint16_t id, const void* payload, uint32_t bytes);
+        static void __cdecl OnStatus(void* user, uint16_t id, const void* payload, uint32_t bytes);
+
         bool QueryGpu(std::string& error);
         bool MakeDevice(std::string& error);
         bool MakeSwapChain(HWND hwnd, uint32_t width, uint32_t height, std::string& error);

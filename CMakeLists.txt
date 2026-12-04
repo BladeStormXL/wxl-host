@@ -55,6 +55,9 @@ else()
 endif()
 set(WXL_HOST_ENGINE_EXE "${WXL_HOST_X64_BUILD_DIR}/engine/app${wxl_host_x64_config}/wxl-host64.exe" CACHE FILEPATH
     "wxl-host64.exe used by the x86 tests and bench")
+# The Vulkan plugin sits beside the engine (engine/plugins/vulkan); the x86 tests and bench load it into that engine.
+set(WXL_HOST_VULKAN_PLUGIN "${WXL_HOST_X64_BUILD_DIR}/engine/app${wxl_host_x64_config}/wxl-host-vulkan64.dll" CACHE FILEPATH
+    "wxl-host-vulkan64.dll used by the x86 tests and bench")
 
 if(WXL_HOST_ARCH STREQUAL "x64")
     add_subdirectory(engine)

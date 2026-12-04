@@ -82,6 +82,16 @@ namespace wxl::host::gateway
             return false;
         }
 
+        // A missing file is the usual failure (an engine built without the plugin, or not installed with it): say so in
+        // words, not as a loader error code.
+        std::error_code existsError;
+        if (!std::filesystem::exists(fsPath, existsError))
+        {
+            error = std::format("plugin not found, this engine was built or installed without it: '{}'", dllPathUtf8);
+            foundation::Log::Info("host: plugin load error: {}", error);
+            return false;
+        }
+
         std::lock_guard<std::mutex> loading(m_loadLock);
         bool                        startNow  = false;
         bool                        found     = false;

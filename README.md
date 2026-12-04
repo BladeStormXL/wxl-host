@@ -19,6 +19,8 @@ Both builds need CMake 3.25 or newer and an installed WarcraftXL SDK 1.2 prefix 
 
 `-DWXL_HOST_VULKAN=OFF` (`./build.sh --no-vulkan` on Linux) builds both trees without any Vulkan code: no renderer, no switch, no volk or VMA, no DXC. The host and the Direct3D 9 mode work alone; use the same value in both trees. With the default (ON) the engine still starts nothing of Vulkan unless the terminal's `Render.VulkanBackend` is on.
 
+With Vulkan, the engine core still knows nothing of it: the Vulkan side is the plugin `wxl-host-vulkan64.dll` (`engine/plugins/vulkan`), written beside `wxl-host64.exe`, which the terminal loads through the plugin host with its `Render.*` settings when `Render.VulkanBackend` or `Render.Probe` is on. `wxl-host-vulkan-shaders64.exe <game folder>` builds the plugin's pack of translated game shaders ahead of the first start.
+
 **Windows** (Visual Studio 2026, MSVC 19.5 or newer, and the Vulkan SDK with `dxc.exe`):
 
 ```powershell

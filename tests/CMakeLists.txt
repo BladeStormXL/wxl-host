@@ -39,8 +39,14 @@ if(WXL_HOST_ARCH STREQUAL "x64")
     wxl_host_target_options(wxl-host-plugin-tests STANDARD 20)
     wxl_host_wide_main(wxl-host-plugin-tests)
     add_dependencies(wxl-host-plugin-tests wxl-host64 wxl-host-sample-plugin64)
-    add_test(NAME wxl-host-plugin-tests
-        COMMAND wxl-host-plugin-tests --engine "${wxl_host_engine_exe}" --plugin "$<TARGET_FILE:wxl-host-sample-plugin64>")
+    # A build with Vulkan also loads the Vulkan plugin (its name, its protocol, its start with the switch off); without it the
+    # test checks that a core without the plugin refuses the terminal's load.
+    set(wxl_host_plugin_test_args --engine "${wxl_host_engine_exe}" --plugin "$<TARGET_FILE:wxl-host-sample-plugin64>")
+    if(WXL_HOST_VULKAN)
+        add_dependencies(wxl-host-plugin-tests wxl-host-vulkan64)
+        list(APPEND wxl_host_plugin_test_args --vulkan-plugin "$<TARGET_FILE:wxl-host-vulkan64>")
+    endif()
+    add_test(NAME wxl-host-plugin-tests COMMAND wxl-host-plugin-tests ${wxl_host_plugin_test_args})
 endif()
 
 # The file calls through the real link and engine, on the game data named by WXL_HOST_TEST_GAME (skipped
@@ -81,14 +87,14 @@ if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     wxl_host_add_test(wxl-host-switch-latency-x86 SOURCES terminal/SwitchLatencyTest.cpp LINK wxl-host-terminal-switch wxl-host-dep-doctest STANDARD 20)
 endif()
 
-# The Vulkan switch from end to end without Wow.exe: the real engine renders reference captures
+# The Vulkan switch from end to end without Wow.exe: the real engine, with its Vulkan plugin loaded, renders reference captures
 # (WXL_HOST_TEST_GXCAP, ';'-separated .gxcap paths; none: the parity part says so and passes) into the shared images of the
-# terminal's SwitchDisplay. Needs the x64 tree's engine, built with Vulkan.
+# terminal's SwitchDisplay. Needs the x64 tree's engine and its Vulkan plugin, built with Vulkan.
 if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     add_executable(wxl-host-gx-switch-x86 terminal/GxSwitchTest.cpp)
     target_link_libraries(wxl-host-gx-switch-x86 PRIVATE wxl-host-terminal-switch wxl-host-terminal-gx wxl-host-dep-doctest shell32)
     wxl_host_target_options(wxl-host-gx-switch-x86 STANDARD 20)
-    add_test(NAME wxl-host-gx-switch-x86 COMMAND wxl-host-gx-switch-x86 --engine "${wxl_host_engine_exe}")
+    add_test(NAME wxl-host-gx-switch-x86 COMMAND wxl-host-gx-switch-x86 --engine "${wxl_host_engine_exe}" --plugin "${WXL_HOST_VULKAN_PLUGIN}")
     set_tests_properties(wxl-host-gx-switch-x86 PROPERTIES SKIP_RETURN_CODE 77)
     # The native programs the engine runs in the native pass test, those of the x64 tree's build.
     target_compile_definitions(wxl-host-gx-switch-x86 PRIVATE "WXL_HOST_NATIVE_EXTENSIONS=L\"${WXL_HOST_X64_BUILD_DIR}/Extensions\"")

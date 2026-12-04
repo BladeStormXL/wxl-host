@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace wxl::host::gateway::sw
+namespace wxl::host::vkplugin::sw
 {
     /// What Next decided and measured of the chunk it read. A clock read costs 15 to 17 ns and a frame has
     /// 3 000 chunks: the chunks the client makes by the thousand (draws, device and render states, constants: "hot") are

@@ -31,7 +31,7 @@ namespace wxl::host::protocol::plugins
     inline constexpr uint32_t kPluginSlotBase  = kControlBase;
     inline constexpr uint32_t kPluginSlotCount = kPluginOpcodeMax - kPluginSlotBase + 1u;
 
-    /// Documented opcode bands assigned to first-party modular extensions.
+    /// Documented opcode bands assigned to first-party modular extensions (the Vulkan plugin takes 520 to 525, VulkanOpcodes.hpp).
     inline constexpr uint16_t kBandVulkanMin = 520;
     inline constexpr uint16_t kBandVulkanMax = 599;
     inline constexpr uint16_t kBandM2Min     = 600;

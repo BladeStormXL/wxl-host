@@ -2,7 +2,8 @@
 
 #include "switch/SwitchStats.hpp"
 
-#include "wxl/host/foundation/Log.hpp"
+#include "HostAccess.hpp"
+
 #include "wxl/host/protocol/TimingSample.hpp"
 #include "wxl/host/render/GpuTelemetry.hpp"
 
@@ -12,7 +13,7 @@
 #include <format>
 #include <string>
 
-namespace wxl::host::gateway::sw
+namespace wxl::host::vkplugin::sw
 {
     namespace
     {
@@ -32,7 +33,7 @@ namespace wxl::host::gateway::sw
     {
         m_everyFrame = GetEnvironmentVariableW(L"WXL_HOST_GX_SWITCH_EVERY_FRAME", nullptr, 0) != 0;
         const std::string link = render::telemetry::DescribeLink();
-        foundation::Log::Info("host: gx switch: GPU link (NVML): {}", link.empty() ? "NVML not there, not known" : link);
+        Log::Info("gx switch: GPU link (NVML): {}", link.empty() ? "NVML not there, not known" : link);
     }
 
     void SwitchStats::ChunksRead(const StreamFrame& frame) { AddSincePresent(m_lastRead, frame.presentQpc); }
@@ -80,10 +81,10 @@ namespace wxl::host::gateway::sw
                 m_gpuTargetSum[odd] += times.gpuTargetPassUs;
             }
             if (!times.passNote.empty())
-                foundation::Log::Info("host: gx switch: render pass shape first met in frame {}: {}", frame.frame, times.passNote);
-            if (!times.warmNote.empty()) foundation::Log::Info("host: gx switch: pipelines' warm-up: {}", times.warmNote);
+                Log::Info("gx switch: render pass shape first met in frame {}: {}", frame.frame, times.passNote);
+            if (!times.warmNote.empty()) Log::Info("gx switch: pipelines' warm-up: {}", times.warmNote);
             // A native pass's name met for the first time, a refused one.
-            for (const std::string& note : times.nativePassNotes) foundation::Log::Info("host: gx switch: frame {}: {}", frame.frame, note);
+            for (const std::string& note : times.nativePassNotes) Log::Info("gx switch: frame {}: {}", frame.frame, note);
             m_sumNative += times.nativePasses;
             m_sumNativeRun += times.nativePassesRun;
             m_sumNativeSkipped += times.nativePassesSkipped;
@@ -109,7 +110,7 @@ namespace wxl::host::gateway::sw
             if (!times.gpuSpikeNote.empty() && m_spikeLines < 10)
             {
                 ++m_spikeLines;
-                foundation::Log::Info("host: gx switch: GPU: {}", times.gpuSpikeNote);
+                Log::Info("gx switch: GPU: {}", times.gpuSpikeNote);
             }
             m_sumChunks += frame.chunks;
             ++m_sumFrames;
@@ -123,35 +124,35 @@ namespace wxl::host::gateway::sw
         // thread waits for it, same frame), then its loading part by part.
         if (times.recordUs > 50000.0)
         {
-            foundation::Log::Info("host: gx switch: frame {} took {:.1f} ms from its first byte to its end: waiting for the client's bytes "
-                                  "{:.1f} ms; pipelines built {} in {:.1f} ms, textures {:.1f} ms for {:.1f} MiB, pool data {:.1f} ms, "
-                                  "draws {:.1f} ms ({} draws), mid-frame submits {} in {:.1f} ms (waiting for the GPU {:.1f}), waiting for a frame slot {:.1f} ms",
-                                  frame.frame, times.recordUs / 1000.0, frame.clientWaitUs / 1000.0, times.pipelinesBuilt, times.pipelineBuildMs,
-                                  times.textureUs / 1000.0, times.textureBytes / 1048576.0, times.dataUs / 1000.0, times.drawUs / 1000.0,
-                                  times.draws, times.midFrameFlushes, times.midFrameFlushUs / 1000.0, times.midFrameFlushWaitUs / 1000.0, times.slotWaitUs / 1000.0);
+            Log::Info("gx switch: frame {} took {:.1f} ms from its first byte to its end: waiting for the client's bytes "
+                      "{:.1f} ms; pipelines built {} in {:.1f} ms, textures {:.1f} ms for {:.1f} MiB, pool data {:.1f} ms, "
+                      "draws {:.1f} ms ({} draws), mid-frame submits {} in {:.1f} ms (waiting for the GPU {:.1f}), waiting for a frame slot {:.1f} ms",
+                      frame.frame, times.recordUs / 1000.0, frame.clientWaitUs / 1000.0, times.pipelinesBuilt, times.pipelineBuildMs,
+                      times.textureUs / 1000.0, times.textureBytes / 1048576.0, times.dataUs / 1000.0, times.drawUs / 1000.0,
+                      times.draws, times.midFrameFlushes, times.midFrameFlushUs / 1000.0, times.midFrameFlushWaitUs / 1000.0, times.slotWaitUs / 1000.0);
             const auto& l = times.loading;
-            foundation::Log::Info("host: gx switch: frame {} loading: {} textures, {} images made in {:.1f} ms (image, views, bindless "
-                                  "slot), texels into the staging ring {:.1f} ms; pool data {} records {:.1f} MiB, {} pools made in "
-                                  "{:.1f} ms; {} shaders ({} from the library, {} translated) in {:.1f} ms; pipelines {} built, {} found whole in the driver's "
-                                  "cache, the slowest {:.1f} ms; the warm-up so far: {} taken by the draws ({} waited for it), {} built of {} known; "
-                                  "texels {:.1f} MiB into the {} ring, the copies alone {:.1f} ms = {:.2f} GB/s (into chunks made in the frame "
-                                  "{:.1f} MiB in {:.1f} ms), the ring grown by {} chunks in {:.1f} ms; "
-                                  "PCIe link (NVML) at the first 4 MiB {}, at the frame's end {}, generations {}-{} ({} readings in {:.0f} us); "
-                                  "the copies' rate until each reading: {}",
-                                  frame.frame, l.textures, l.imagesMade, l.imageMakeUs / 1000.0, l.texelCopyUs / 1000.0, l.dataRecords,
-                                  l.dataBytes / 1048576.0, l.poolsMade, l.poolMakeUs / 1000.0, l.shaders, l.shadersFromLibrary, l.shadersTranslated, l.shaderUs / 1000.0,
-                                  times.pipelinesBuilt, l.pipelineCacheHits, l.pipelineSlowestMs, times.warmTaken, times.warmWaited,
-                                  times.warmBuilt, times.warmKnown, l.texelBytes / 1048576.0, l.texelsInSystemMemory ? "system memory" : "GPU memory",
-                                  l.texelMemcpyUs / 1000.0, l.texelMemcpyUs > 0 ? static_cast<double>(l.texelBytes) / l.texelMemcpyUs / 1000.0 : 0.0,
-                                  l.texelFreshBytes / 1048576.0, l.texelFreshUs / 1000.0, l.ringChunksMade,
-                                  l.ringGrowUs / 1000.0, render::telemetry::FormatLink(l.linkFirst), render::telemetry::FormatLink(l.linkEnd),
-                                  l.linkGenMin, l.linkGenMax, l.linkReadings, l.linkReadUs, l.texelSteps.empty() ? "none" : l.texelSteps);
+            Log::Info("gx switch: frame {} loading: {} textures, {} images made in {:.1f} ms (image, views, bindless "
+                      "slot), texels into the staging ring {:.1f} ms; pool data {} records {:.1f} MiB, {} pools made in "
+                      "{:.1f} ms; {} shaders ({} from the library, {} translated) in {:.1f} ms; pipelines {} built, {} found whole in the driver's "
+                      "cache, the slowest {:.1f} ms; the warm-up so far: {} taken by the draws ({} waited for it), {} built of {} known; "
+                      "texels {:.1f} MiB into the {} ring, the copies alone {:.1f} ms = {:.2f} GB/s (into chunks made in the frame "
+                      "{:.1f} MiB in {:.1f} ms), the ring grown by {} chunks in {:.1f} ms; "
+                      "PCIe link (NVML) at the first 4 MiB {}, at the frame's end {}, generations {}-{} ({} readings in {:.0f} us); "
+                      "the copies' rate until each reading: {}",
+                      frame.frame, l.textures, l.imagesMade, l.imageMakeUs / 1000.0, l.texelCopyUs / 1000.0, l.dataRecords,
+                      l.dataBytes / 1048576.0, l.poolsMade, l.poolMakeUs / 1000.0, l.shaders, l.shadersFromLibrary, l.shadersTranslated, l.shaderUs / 1000.0,
+                      times.pipelinesBuilt, l.pipelineCacheHits, l.pipelineSlowestMs, times.warmTaken, times.warmWaited,
+                      times.warmBuilt, times.warmKnown, l.texelBytes / 1048576.0, l.texelsInSystemMemory ? "system memory" : "GPU memory",
+                      l.texelMemcpyUs / 1000.0, l.texelMemcpyUs > 0 ? static_cast<double>(l.texelBytes) / l.texelMemcpyUs / 1000.0 : 0.0,
+                      l.texelFreshBytes / 1048576.0, l.texelFreshUs / 1000.0, l.ringChunksMade,
+                      l.ringGrowUs / 1000.0, render::telemetry::FormatLink(l.linkFirst), render::telemetry::FormatLink(l.linkEnd),
+                      l.linkGenMin, l.linkGenMax, l.linkReadings, l.linkReadUs, l.texelSteps.empty() ? "none" : l.texelSteps);
         }
         const uint32_t n = frame.frame;
         if (n <= 3 || n == 10 || n == 120 || n == 600 || n % 3600 == 0 || m_everyFrame || times.pipelinesRefused)
         {
-            foundation::Log::Info(
-                "host: gx switch: frame {} (slot {}): draws {} drawn {} skipped (no vertex {} zero {} shader {} fixed {} "
+            Log::Info(
+                "gx switch: frame {} (slot {}): draws {} drawn {} skipped (no vertex {} zero {} shader {} fixed {} "
                 "no target {} index {} pipeline {}), drawn without a vertex buffer {}, texture stages without their texture {}, fixed draws "
                 "with generated texture coordinates {} (through their stage matrices as D3D9); "
                 "record {:.0f} us (draws {:.0f}: pipeline lookups {:.0f}, registers {:.0f}; pool data {:.0f}; waiting for a "
@@ -196,7 +197,7 @@ namespace wxl::host::gateway::sw
             {
                 const double f = static_cast<double>(m_sumFrames), d = m_sumDraws ? static_cast<double>(m_sumDraws) : 1.0;
                 const double other = m_chunkUs - m_drawUs - m_dataUs - m_textureUs;
-                foundation::Log::Info(
+                Log::Info(
                     "gx switch (periodic, 10 s): the host's work per frame (mean us over {} frames, {:.0f} draws a frame; the draws' and the busiest chunks' "
                     "times are measured on one call in {} and scaled, the client's waits and the other chunks on every call): chunks read "
                     "out of the ring {:.0f} ({:.0f} chunks, the writer woken {:.0f} times), chunks handled {:.0f} = draws {:.0f} + pool data {:.0f} + textures {:.0f} + the rest "
@@ -224,10 +225,10 @@ namespace wxl::host::gateway::sw
                 for (const render::NativePassFigure& g : m_nativeFigures)
                     byName += std::format("{}{} {} runs, recording {:.1f} us each, GPU {:.1f} us each (max {:.1f}) over {} timed", byName.empty() ? "" : "; ",
                                           g.name, g.runs, g.runs ? g.cpuUs / g.runs : 0.0, g.timed ? g.gpuUs / g.timed : 0.0, g.gpuMaxUs, g.timed);
-                foundation::Log::Info("gx switch (periodic, 10 s): native passes {} received over {} frames, run {}, skipped {} "
-                                      "(their reason said once in the frame lines), refused {} (their chunk breaks the format's rules: skipped, "
-                                      "the stream goes on); by program: {}",
-                                      m_sumNative, m_sumFrames, m_sumNativeRun, m_sumNativeSkipped, m_sumNativeRefused, byName.empty() ? "-" : byName);
+                Log::Info("gx switch (periodic, 10 s): native passes {} received over {} frames, run {}, skipped {} "
+                          "(their reason said once in the frame lines), refused {} (their chunk breaks the format's rules: skipped, "
+                          "the stream goes on); by program: {}",
+                          m_sumNative, m_sumFrames, m_sumNativeRun, m_sumNativeSkipped, m_sumNativeRefused, byName.empty() ? "-" : byName);
             }
             m_readUs = m_chunkUs = m_drawUs = m_dataUs = m_textureUs = m_endUs = 0;
             for (double& step : m_stepUs) step = 0;
@@ -235,16 +236,16 @@ namespace wxl::host::gateway::sw
             {
                 const auto clock = m_gpuClock.Take();
                 if (clock.Percentile(1.0))
-                    foundation::Log::Info("gx switch (periodic, 10 s): GPU graphics clock (NVML, one frame in 30) {}/{}/{} MHz (p1/p50/max)",
-                                          clock.Percentile(0.01), clock.Percentile(0.5), clock.Percentile(1.0));
+                    Log::Info("gx switch (periodic, 10 s): GPU graphics clock (NVML, one frame in 30) {}/{}/{} MHz (p1/p50/max)",
+                              clock.Percentile(0.01), clock.Percentile(0.5), clock.Percentile(1.0));
             }
             {
                 const auto gen = m_linkGen.Take(), pstate = m_pstate.Take();
                 if (gen.total)
-                    foundation::Log::Info("gx switch (periodic, 10 s): PCIe link (NVML, one frame in 30): generation {}/{}/{} (p1/p50/max), "
-                                          "width x{}-x{}, performance state P{}/P{}/P{} (p1/p50/max)",
-                                          gen.Percentile(0.01), gen.Percentile(0.5), gen.Percentile(1.0), m_linkWidthMin, m_linkWidthMax,
-                                          pstate.Percentile(0.01), pstate.Percentile(0.5), pstate.Percentile(1.0));
+                    Log::Info("gx switch (periodic, 10 s): PCIe link (NVML, one frame in 30): generation {}/{}/{} (p1/p50/max), "
+                              "width x{}-x{}, performance state P{}/P{}/P{} (p1/p50/max)",
+                              gen.Percentile(0.01), gen.Percentile(0.5), gen.Percentile(1.0), m_linkWidthMin, m_linkWidthMax,
+                              pstate.Percentile(0.01), pstate.Percentile(0.5), pstate.Percentile(1.0));
                 m_linkWidthMin = m_linkWidthMax = 0;
             }
             m_sumNative = m_sumNativeRun = m_sumNativeSkipped = m_sumNativeRefused = 0;
@@ -265,7 +266,7 @@ namespace wxl::host::gateway::sw
         const uint64_t draws = m_draws.exchange(0), drawn = m_drawsExecuted.exchange(0), skipped = m_drawsSkipped.exchange(0),
                        missingBuffer = m_missingBuffer.exchange(0), missingTexture = m_missingTexture.exchange(0),
                        skippedPipeline = m_drawsSkippedPipeline.exchange(0), refusedPipelines = m_pipelinesRefused.exchange(0);
-        foundation::Log::Info(
+        Log::Info(
             "gx switch (periodic, 10 s): frames {}, bytes/frame {}/{} KiB (p50/max), record {}/{} us, GPU {}/{} us; draws {} "
             "drawn {} skipped {} (of them for a refused pipeline {}, pipelines refused {}), drawn without a vertex buffer {}, texture stages without their texture {}; "
             "cache shaders {} textures {} pipelines {}; host's own work {}/{}/{} us, waiting for a frame slot {}/{}/{} us, "

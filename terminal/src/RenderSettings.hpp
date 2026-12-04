@@ -1,8 +1,9 @@
-// The host's renderer (wxl_docs: host/vulkan-design/overview.md). VulkanBackend, Adapter, Probe and Floor are passed to the
-// engine on its command line (--render-vulkan, --render-adapter, --render-probe, --render-floor): a change takes effect on
-// the next launch. The engine starts nothing of Vulkan unless VulkanBackend is on (or Probe asks for the probe alone).
-// A build without Vulkan (WXL_HOST_VULKAN OFF) declares these settings and ignores them: VulkanBackend on is refused with
-// a line in the log, and the game runs on the client's Direct3D 9.
+// The host's renderer (wxl_docs: host/vulkan-design/overview.md). VulkanBackend, Adapter, Probe, Floor, SwitchTexelsInSystemMemory
+// and SwitchGpuTrail go to the engine's Vulkan plugin (wxl-host-vulkan64.dll) as the settings of its load call: a change takes
+// effect on the next launch. The terminal loads the plugin only when VulkanBackend is on or Probe asks for the probe alone, so
+// the engine starts nothing of Vulkan otherwise.
+// A build without Vulkan (WXL_HOST_VULKAN OFF) declares these settings and ignores them: VulkanBackend on is refused with a
+// line in the log, and the game runs on the client's Direct3D 9.
 
 #pragma once
 

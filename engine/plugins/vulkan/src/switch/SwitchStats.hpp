@@ -5,20 +5,20 @@
 // FrameEnded (EndFrame returned, well or not), then for a frame that ended well FrameRecorded (its lines and counts)
 // and, once the client was told the frame is done, FramePublished. The periodic thread calls LogPeriodic.
 //
-// Log lines (Logs\wxl-host.log):
-//   host: gx switch: frame <n> (slot <s>): draws ... skipped (...), ...; record ... us (...), GPU ... us ...; cache ...
+// Log lines (the host's log, under the plugin's prefix):
+//   gx switch: frame <n> (slot <s>): draws ... skipped (...), ...; record ... us (...), GPU ... us ...; cache ...
 //       frames 1 to 3, 10, 120, 600, then every 3600; a frame with a refused pipeline; every frame when the
 //       environment has WXL_HOST_GX_SWITCH_EVERY_FRAME (benches)
-//   host: gx switch: frame <n> took <ms> ms from its first byte to its end: ...      a frame of more than 50 ms
-//   host: gx switch: frame <n> loading: ...                                          the same frame, part by part,
+//   gx switch: frame <n> took <ms> ms from its first byte to its end: ...      a frame of more than 50 ms
+//   gx switch: frame <n> loading: ...                                          the same frame, part by part,
 //       ending with its texels' bytes, their copies' rate and the PCIe link read along them
-//   host: gx switch: render pass shape first met in frame <n>: ...
-//   host: gx switch: pipelines' warm-up: ...
-//   host: gx switch: GPU: ...                                                        at most 10 a period
+//   gx switch: render pass shape first met in frame <n>: ...
+//   gx switch: pipelines' warm-up: ...
+//   gx switch: GPU: ...                                                        at most 10 a period
 //   gx switch (periodic, 10 s): the host's work per frame (mean us over <n> frames, ...): ...
 //   gx switch (periodic, 10 s): GPU graphics clock (NVML, one frame in 30) <p1>/<p50>/<max> MHz (p1/p50/max)
 //   gx switch (periodic, 10 s): PCIe link (NVML, one frame in 30): generation ..., width ..., performance state ...
-//   host: gx switch: GPU link (NVML): ...                                           once, the link's maximum and now
+//   gx switch: GPU link (NVML): ...                                           once, the link's maximum and now
 //   gx switch (periodic, 10 s): frames <n>, bytes/frame ..., host's own work ..., ... (p50/p99/max)
 
 #pragma once
@@ -30,7 +30,7 @@
 #include <cstdint>
 #include <mutex>
 
-namespace wxl::host::gateway::sw
+namespace wxl::host::vkplugin::sw
 {
     /// What the stream loop measured of the frame it reads (its kChunkMirrorFrame chunk, its chunks and their times).
     struct StreamFrame

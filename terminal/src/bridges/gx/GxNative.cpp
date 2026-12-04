@@ -3,7 +3,6 @@
 #include "bridges/gx/GxNative.hpp"
 #include "api/GxNative.hpp"
 #include "api/GxNativeApi.h"
-#include "api/LightApi.h"
 #include "bridges/gx/GxCapture.hpp"
 #include "bridges/gx/GxDeviceVk.hpp"
 #include "bridges/gx/SceneTags.hpp"
@@ -11,6 +10,7 @@
 
 #include "wxl/host/capture/NativePass.hpp"
 
+#include <wxl/abi/Light.h>
 #include <wxl/wxl.hpp>
 
 #include <windows.h>
@@ -325,7 +325,7 @@ namespace
         bool           hasLight = false;
         if (const WXL_Api* coreApi = wxl::Api())
         {
-            const auto* lightApi = static_cast<const WXL_LightApi*>(coreApi->GetInterface(WXL_LIGHT_API_NAME, 1));
+            const auto* lightApi = static_cast<const WXL_LightApi*>(coreApi->GetInterface(WXL_LIGHT_API_NAME, WXL_LIGHT_API_VERSION));
             if (lightApi && lightApi->Current && lightApi->Current(&ls) != 0 && ls.valid != 0)
             {
                 hasLight = true;

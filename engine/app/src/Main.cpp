@@ -4,20 +4,16 @@
 //     file service (0 or absent = automatic): [--io-latency <n>] [--io-bulk <n>] [--io-large-kib <n>]
 //     [--open-data inline|lane|none] [--touch-kib <n>] [--small-reads always|if-touched|never] [--keep-handles 0|1]
 //     [--defer-close 0|1] [--cold-reads] [--file-trace <path>|off] [--file-trace-mib <n>] [--inflate libdeflate|zlib]
-//     renderer, only when the build has Vulkan (RenderHost.hpp): [--render-vulkan] [--render-probe on]
-//     [--render-adapter <index|vvvv:dddd>] [--render-exe <path>] [--render-floor log|fatal] [--render-implicit-layers]
-//     timers: [--timing-sample <n>] (one draw or busy chunk in n is timed, 1 = all; default 8)
-//     switch (with --render-vulkan): [--texel-staging device|system] (the texels' ring: the GPU's memory through the
-//     bus, or the system's, copied by the GPU; default device)
+//     plugins: [--native-extensions <folder>] (the Extensions folder the plugins see; default: two folders above this exe)
+//       [--plugin <dll>] (a plugin loaded at start, with no x86 counterpart)
+//   The core has no Vulkan option: the Vulkan side is the plugin wxl-host-vulkan64.dll (engine/plugins/vulkan), which the
+//   terminal loads with its Render.* settings; the game's shader pack is built by wxl-host-vulkan-shaders64.exe.
 //   wxl-host64.exe --warm <file or folder>...: the antivirus' first look at new DLLs
-//   wxl-host64.exe --build-shaders <game folder> [--cache <folder>] [--locale <xxXX>]: the game's programs
-//     translated into <game>\Cache\VulkanShaders (GameShaders.hpp); a build without Vulkan says so and exits with 1
 // Without --section it says who it is and exits with code 2, so an install that starts it by mistake shows.
 // Exit codes: 0 stopped normally, 2 not started by a terminal, 3 fatal error, 4 handshake refused.
 
 #include "Bench.hpp"
 #include "CommandLine.hpp"
-#include "RenderHost.hpp"
 
 #include "wxl/host/foundation/BuildInfo.hpp"
 #include "wxl/host/foundation/Log.hpp"
@@ -25,7 +21,6 @@
 #include "wxl/host/gateway/PluginHost.hpp"
 #include "wxl/host/kernels/Kernels.hpp"
 #include "wxl/host/link/EngineLink.hpp"
-#include "wxl/host/protocol/TimingSample.hpp"
 #include "wxl/host/assets/ClientFiles.hpp"
 #include "wxl/host/runtime/Scheduler.hpp"
 #include "wxl/host/runtime/Storage.hpp"
@@ -251,7 +246,6 @@ static int Run(int argc, wchar_t** argv)
     const StartTimes starts = ReadStartTimes();
     const auto& build = foundation::Build();
     if (Flag(argc, argv, L"--warm")) return Warm(argc, argv);
-    if (Flag(argc, argv, L"--build-shaders")) return app::BuildShaders(argc, argv);
     const wchar_t* section = Arg(argc, argv, L"--section");
     if (!section || Flag(argc, argv, L"--version"))
     {
@@ -310,12 +304,6 @@ static int Run(int argc, wchar_t** argv)
                           storage.maxTransfer ? std::format(", transfers up to {} KiB", storage.maxTransfer >> 10) : std::string(),
                           storage.how, io.latency, io.bulk, io.largeBytes >> 10, io.reason);
 
-    // The per-draw and per-chunk timers read the clock on one call in N (Gx.TimingSample, from the terminal).
-    protocol::SetTimingSample(Number(argc, argv, L"--timing-sample", protocol::kDefaultTimingSample));
-    foundation::Log::Info("host: timers: draws and the busiest chunks timed one call in {} and scaled (--timing-sample, the terminal's "
-                          "Gx.TimingSample; 1 times every call), the other chunks and the waits on every call; a clock read costs 15 to 17 ns",
-                          protocol::TimingSample());
-
     link::EngineLink link;
     g_link = &link;
     std::string error;
@@ -330,9 +318,8 @@ static int Run(int argc, wchar_t** argv)
 
     const double       tOpen = MillisSinceProcessStart();
     runtime::Scheduler scheduler;
-    // External threads: the request thread, the plugins' (dedicated threads and the threads that submit task sets), and the
-    // switch's when Vulkan is selected (none of it runs otherwise).
-    scheduler.Start(plan, io, 1 + gateway::PluginHost::kTaskThreads + app::RenderHost::ExternalThreads(argc, argv));
+    // External threads: the request thread and the plugins' (dedicated threads and the threads that submit task sets).
+    scheduler.Start(plan, io, 1 + gateway::PluginHost::kTaskThreads);
     const double tScheduler = MillisSinceProcessStart();
     link.SetSpinInputs(plan.spareCores);
     link.OnSpinChange([](transport::SpinLevel from, transport::SpinLevel to, const char* cause) {
@@ -356,10 +343,6 @@ static int Run(int argc, wchar_t** argv)
     });
     app::RegisterBench(link, scheduler);
 
-    // The Vulkan side (RenderHost.hpp): the translated shader library, the native programs, the probe and the switch.
-    // Nothing of it starts unless the terminal selected Vulkan.
-    app::RenderHost render(link, scheduler, argc, argv, terminalPid);
-
     // The plugins' host comes before the files gateway: the chain's readiness reaches the plugins through it.
     auto nativeChain = std::make_shared<std::atomic<assets::ClientFiles*>>(nullptr);
     gateway::PluginHostOptions pluginOptions;
@@ -381,15 +364,13 @@ static int Run(int argc, wchar_t** argv)
     pluginHost.Register();
 
     // The client's files: Wow.exe asks, the engine opens the archives and reads. Once the archives are all open, the
-    // chain is published for the native programs and the plugins, and the render side may build in the background.
+    // chain is published for the plugins.
     gateway::FilesGateway files(link, scheduler, FileOptions(argc, argv, Arg(argc, argv, L"--log")));
-    files.OnChainReady([&render, &pluginHost, nativeChain](assets::ClientFiles& chain) {
+    files.OnChainReady([&pluginHost, nativeChain](assets::ClientFiles& chain) {
         nativeChain->store(&chain, std::memory_order_release);
-        render.OnChainReady(chain);
         pluginHost.NotifyChainReady();
     });
     files.Register();
-    render.Register(nativeChain);
 
     for (int i = 1; i + 1 < argc; ++i)
     {
@@ -420,11 +401,8 @@ static int Run(int argc, wchar_t** argv)
                           protocol::kVersionMajor, protocol::kVersionMinor, protocol::kSchemaHash, MillisSinceProcessStart(), starts.launcher,
                           starts.mapped, starts.attached, tMain, tOpen, tScheduler, link.Header().arenaBytes >> 20, link.Header().syncSlotCount);
 
-    // The renderer's probe, on a thread of its own after the handshake (only when Vulkan is selected).
-    render.StartProbe();
-
     // Periodic line, in the style of the WarcraftXL profiler lines (wxl_docs: host/architecture/lifecycle.md#log).
-    std::jthread periodic([&link, &files, &render, &pluginHost](std::stop_token stop) {
+    std::jthread periodic([&link, &files, &pluginHost](std::stop_token stop) {
         SetThreadDescription(GetCurrentThread(), L"wxl-host-periodic");
         link::LinkStats last{};
         while (!stop.stop_requested())
@@ -441,7 +419,6 @@ static int Run(int argc, wchar_t** argv)
                                   h.bells[2].wakes, arena.peakPages, link.Arena().PageCount(), arena.fullTries);
             last = s;
             files.LogPeriodic();
-            render.LogPeriodic();
             pluginHost.LogPeriodic();
         }
     });
@@ -449,10 +426,8 @@ static int Run(int argc, wchar_t** argv)
     const std::string reason = link.RunIngest();
     periodic.request_stop();
     periodic.join();
-    render.JoinProbe();
+    // The plugins read through the file service and run task sets: they stop before the service and the scheduler go.
     pluginHost.StopAll();
-    // The switch and the background build read through the file service: they stop before the service goes.
-    render.Stop();
     scheduler.Stop();
     files.Flush();
     foundation::Log::Info("host: stopped ({})", reason);

@@ -6,7 +6,7 @@
 
 #include <chrono>
 
-namespace wxl::host::gateway::sw
+namespace wxl::host::vkplugin::sw
 {
     namespace gm = wxl::host::protocol::gxsession;
 

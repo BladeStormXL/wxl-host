@@ -9,19 +9,18 @@
 //     present), and its statistics (SwitchStats);
 //   - the session's end: state 3 "stopped", after a failure's state 2.
 
-#include "wxl/host/gateway/GxSwitchGateway.hpp"
+#include "GxSwitchGateway.hpp"
 
+#include "HostAccess.hpp"
 #include "switch/SwitchRing.hpp"
 #include "switch/SwitchStats.hpp"
 #include "switch/SwitchStatus.hpp"
 
 #include "wxl/host/capture/Stream.hpp"
-#include "wxl/host/foundation/Log.hpp"
 #include "wxl/host/protocol/GxSession.hpp"
 #include "wxl/host/protocol/TimingSample.hpp"
 #include "wxl/host/render/GxSession.hpp"
 #include "wxl/host/render/legacy/Dx9ShaderLibrary.hpp"
-#include "wxl/host/runtime/Scheduler.hpp"
 #include "wxl/host/transport/Atomic.hpp"
 
 #include <windows.h>
@@ -33,7 +32,7 @@
 #include <optional>
 #include <string>
 
-namespace wxl::host::gateway
+namespace wxl::host::vkplugin
 {
     namespace cap = wxl::host::capture;
     namespace gm  = wxl::host::protocol::gxsession;
@@ -53,7 +52,7 @@ namespace wxl::host::gateway
         void RenderLine(void*, render::LogLevel level, std::string_view text)
         {
             if (level == render::LogLevel::Error || level == render::LogLevel::Warning)
-                foundation::Log::Info("host: gx switch vk: {}", text);
+                Log::Info("gx switch vk: {}", text);
         }
 
         void* ToWin32Handle(uint32_t raw) { return raw ? reinterpret_cast<void*>(static_cast<uintptr_t>(raw)) : nullptr; }
@@ -105,9 +104,9 @@ namespace wxl::host::gateway
             {
                 shadowAnisotropy = wanted;
                 session->SetShadowAnisotropy(wanted);
-                foundation::Log::Info("host: gx switch: shadow maps' textures (read in passes whose depth target is a texture): {} "
-                                      "(Render.SwitchShadowAnisotropy)",
-                                      wanted ? std::format("anisotropy at most {}", wanted) : std::string("anisotropy as the textures ask, as D3D9"));
+                Log::Info("gx switch: shadow maps' textures (read in passes whose depth target is a texture): {} "
+                          "(Render.SwitchShadowAnisotropy)",
+                          wanted ? std::format("anisotropy at most {}", wanted) : std::string("anisotropy as the textures ask, as D3D9"));
             }
             const uint32_t testOff = transport::LoadAcquire(ctrl->alphaTestVariantsOff) != 0 ? 1u : 0u;
             if (testOff != alphaTestVariantsOff)
@@ -115,9 +114,9 @@ namespace wxl::host::gateway
                 const bool wasKnown  = alphaTestVariantsOff != UINT32_MAX;
                 alphaTestVariantsOff = testOff;
                 session->SetAlphaTestVariants(testOff == 0);
-                foundation::Log::Info("host: gx switch: pixel programs' alpha test (Render.SwitchAlphaTestVariants){}: {}",
-                                      wasKnown ? (testOff ? " was only in the draws that have it on, now" : " was in every draw, now") : "",
-                                      testOff ? "in every draw, also when it is off (depth tested after the program)"
+                Log::Info("gx switch: pixel programs' alpha test (Render.SwitchAlphaTestVariants){}: {}",
+                          wasKnown ? (testOff ? " was only in the draws that have it on, now" : " was in every draw, now") : "",
+                          testOff ? "in every draw, also when it is off (depth tested after the program)"
                                               : "only in the draws that have it on (a draw whose test is off takes its program without it)");
             }
             // The terminal alone decides whether it writes native passes; the line says what reached the engine.
@@ -125,8 +124,8 @@ namespace wxl::host::gateway
             if (native != nativePasses)
             {
                 nativePasses = native;
-                foundation::Log::Info("host: gx switch: native passes (Render.SwitchNativePasses): {}",
-                                      native ? "offered by the terminal: a pass the stream carries is read, checked and run here "
+                Log::Info("gx switch: native passes (Render.SwitchNativePasses): {}",
+                          native ? "offered by the terminal: a pass the stream carries is read, checked and run here "
                                                "where it is in the frame"
                                              : "off: the terminal writes none");
             }
@@ -155,9 +154,9 @@ namespace wxl::host::gateway
 
         const double      ms      = MicrosSince(asked) / 1000.0;
         const std::string gpuLine = s->context->Start().line;
-        foundation::Log::Info("host: gx switch: started ({}x{}, stream {} MiB, keyedMutex={}, frames in flight {} from "
-                              "Render.SwitchFramesInFlight) on {}; Vulkan up in {:.1f} ms",
-                              req.width, req.height, gm::kStreamDataBytes >> 20, req.keyedMutex != 0 ? 1 : 0, s->framesInFlight, gpuLine, ms);
+        Log::Info("gx switch: started ({}x{}, stream {} MiB, keyedMutex={}, frames in flight {} from "
+                  "Render.SwitchFramesInFlight) on {}; Vulkan up in {:.1f} ms",
+                  req.width, req.height, gm::kStreamDataBytes >> 20, req.keyedMutex != 0 ? 1 : 0, s->framesInFlight, gpuLine, ms);
         m_status->Running(gpuLine);
 
         StreamFrames(stop, *s);
@@ -169,7 +168,7 @@ namespace wxl::host::gateway
             m_activeDataEvent = nullptr;
         }
         m_active.store(false, std::memory_order_release);
-        foundation::Log::Info("host: gx switch: stopped after {} frames; Vulkan released", totalDrawn);
+        Log::Info("gx switch: stopped after {} frames; Vulkan released", totalDrawn);
         m_status->Stopped("stopped");
         // The programs the session translated (made at run time, in no .bls) written for the next one.
         if (m_options.shaders) m_options.shaders->EndSession();
@@ -219,7 +218,7 @@ namespace wxl::host::gateway
         desc.nativePrograms    = m_options.nativePrograms;
         desc.systemTexelStaging = m_options.systemTexelStaging;
         desc.gpuTrail           = m_options.gpuTrail;
-        desc.taskScheduler      = m_options.scheduler ? m_options.scheduler->Table() : nullptr;
+        desc.taskScheduler      = m_options.scheduler;
         req.handle0            = 0;
         req.handle1            = 0;  // the import closes both NT handles, whether it succeeds or not
         auto sessRes           = render::GxSession::Create(*s->context, desc);
@@ -231,9 +230,9 @@ namespace wxl::host::gateway
         // The record layout the terminal writes; a pass in another one is refused (and said) chunk by chunk.
         const uint32_t abi = transport::LoadAcquire(ctrl->nativePassAbi);
         if (abi != cap::kNativePassAbi)
-            foundation::Log::Info("host: gx switch: WARNING: the terminal writes native passes in layout {}, the engine reads {}: each one will "
-                                  "be refused and skipped",
-                                  abi, cap::kNativePassAbi);
+            Log::Info("gx switch: WARNING: the terminal writes native passes in layout {}, the engine reads {}: each one will "
+                      "be refused and skipped",
+                      abi, cap::kNativePassAbi);
         s->ring.emplace(*ctrl, ring, s->dataEvent, s->spaceEvent);
         s->ring->SetSample(protocol::TimingSample());
         return s;
@@ -274,7 +273,7 @@ namespace wxl::host::gateway
                     m_status->Fail(std::format("Resize({}x{}) failed", rszReq.width, rszReq.height), err);
                     return false;
                 }
-                foundation::Log::Info("host: gx switch: resized to {}x{} (shaders/textures/pools kept)", rszReq.width, rszReq.height);
+                Log::Info("gx switch: resized to {}x{} (shaders/textures/pools kept)", rszReq.width, rszReq.height);
                 m_status->Running("resized");
             }
             if (s.ring->HasBytes()) return true;

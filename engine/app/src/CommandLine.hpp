@@ -1,5 +1,4 @@
-// The engine's command line (wxl-host64.exe --section <name> ...): the lookups Main.cpp and the implementations of
-// RenderHost.hpp share.
+// The engine's command line (wxl-host64.exe --section <name> ...): the lookups Main.cpp makes.
 
 #pragma once
 
@@ -33,14 +32,6 @@ namespace wxl::host::app::cmdline
     {
         const wchar_t* text = Arg(argc, argv, name);
         return text ? static_cast<uint32_t>(std::wcstoul(text, nullptr, 10)) : otherwise;
-    }
-
-    /// @p text without its non-ASCII characters (each becomes '?').
-    inline std::string Narrow(const wchar_t* text)
-    {
-        std::string out;
-        for (; text && *text; ++text) out.push_back(*text < 0x80 ? static_cast<char>(*text) : '?');
-        return out;
     }
 
     /// The folder of the running exe, with its last separator.

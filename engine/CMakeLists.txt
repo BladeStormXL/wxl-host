@@ -8,5 +8,8 @@ add_subdirectory(systems/animation) # layer 3 (multithreaded x64 M2 animation)
 if(WXL_HOST_VULKAN)
     add_subdirectory(systems/render)    # layer 3 (Vulkan foundation)
 endif()
-add_subdirectory(gateway)      # layer 4 (the files)
+add_subdirectory(gateway)      # layer 4 (the files and the plugin host)
 add_subdirectory(app)          # layer 5
+if(WXL_HOST_VULKAN)
+    add_subdirectory(plugins/vulkan) # a plugin of the host: wxl-host-vulkan64.dll, beside wxl-host64.exe
+endif()

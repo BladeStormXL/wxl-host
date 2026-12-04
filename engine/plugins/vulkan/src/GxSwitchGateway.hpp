@@ -1,8 +1,9 @@
-// The engine's side of the primary Vulkan switch (Render.VulkanBackend of the terminal):
-// Wow.exe has no Direct3D 9 device, its capture streams each frame's GX calls to the engine, which renders them into the
+// The Vulkan plugin's side of the primary Vulkan switch (Render.VulkanBackend of the terminal):
+// the game has no Direct3D 9 device, its capture streams each frame's GX calls to the plugin, which renders them into the
 // shared images the terminal shows.
 //
-// Protocol messages 27 to 32 (RenderGpuQuery/Reply, GxSwitchStart, GxSwitchResize, GxSwitchStatus, GxSwitchStop):
+// Plugin messages 520 to 525 (protocol/VulkanOpcodes.hpp: RenderGpuQuery/Reply, GxSwitchStart, GxSwitchResize,
+// GxSwitchStatus, GxSwitchStop), registered with the host's RegisterMessage:
 //   - RenderGpuQuery is answered with the Vulkan GPU chosen by the probe (LUID, keyed mutex support, or why none meets
 //     the floor);
 //   - GxSwitchStart opens a session: the SPSC stream section ("GXST") and its events, the two shared D3D11 images
@@ -13,25 +14,26 @@
 // No silent fallback to D3D9: when Vulkan, an import or a resize fails, the session sends GxSwitchStatus
 // state 2 with the reason, then state 3, and stops.
 //
-// Where the work is (engine/gateway/src):
+// Where the work is (engine/plugins/vulkan/src):
 //   GxSwitchGateway.cpp     the terminal's messages, the gateway's thread, the GPU reply, the periodic call
 //   switch/SwitchSession.cpp  one session: opening it, the stream loop frame by frame, the frame's end
 //   switch/SwitchRing.*     the stream's chunks read out of the ring
 //   switch/SwitchStats.*    the statistics, the frame lines and the periodic lines
 //   switch/SwitchStatus.*   GxSwitchStatus, and the lines of a refusal or a failure
 //
-// Log lines of this file (Logs\wxl-host.log); the others are listed in the files above:
-//   host: gx switch: RenderGpuReply floorMet=<0|1> keyedMutex=<0|1> LUID=<high>:<low> (<the probe's line or reason>)
-//   host: gx switch: started (<w>x<h>, stream <n> MiB, keyedMutex=<0|1>, frames in flight <n> from
+// Log lines of this file (the host's log, under the plugin's prefix); the others are listed in the files above:
+//   gx switch: RenderGpuReply floorMet=<0|1> keyedMutex=<0|1> LUID=<high>:<low> (<the probe's line or reason>)
+//   gx switch: started (<w>x<h>, stream <n> MiB, keyedMutex=<0|1>, frames in flight <n> from
 //       Render.SwitchFramesInFlight) on <GPU>; Vulkan up in <ms> ms
-//   host: gx switch: resized to <w>x<h> (shaders/textures/pools kept)
-//   host: gx switch: shadow maps' textures (...): ... (Render.SwitchShadowAnisotropy)
-//   host: gx switch: pixel programs' alpha test (Render.SwitchAlphaTestVariants)...: ...
-//   host: gx switch: stopped after <n> frames; Vulkan released
-//   host: gx switch vk: <a warning or an error of the renderer>
+//   gx switch: resized to <w>x<h> (shaders/textures/pools kept)
+//   gx switch: shadow maps' textures (...): ... (Render.SwitchShadowAnisotropy)
+//   gx switch: pixel programs' alpha test (Render.SwitchAlphaTestVariants)...: ...
+//   gx switch: stopped after <n> frames; Vulkan released
+//   gx switch vk: <a warning or an error of the renderer>
 
 #pragma once
 
+#include "wxl/HostPluginApi.h"
 #include "wxl/host/render/Probe.hpp"
 
 #include <atomic>
@@ -42,11 +44,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-
-namespace wxl::host::link
-{
-    class EngineLink;
-}
 
 namespace wxl::host::protocol::gxsession
 {
@@ -63,12 +60,7 @@ namespace wxl::host::render::native
     class Registry;
 }
 
-namespace wxl::host::runtime
-{
-    class Scheduler;
-}
-
-namespace wxl::host::gateway
+namespace wxl::host::vkplugin
 {
     namespace sw
     {
@@ -87,27 +79,29 @@ namespace wxl::host::gateway
         std::shared_ptr<render::legacy::Dx9ShaderLibrary> shaders;
         /// The native programs the stream's native passes run (render::GxSessionDesc::nativePrograms). Null: none.
         std::shared_ptr<render::native::Registry> nativePrograms;
-        /// --texel-staging system (the terminal's Render.SwitchTexelStaging): the texels go through a ring in
+        /// Render.SwitchTexelStaging "system" (the terminal's setting): the texels go through a ring in
         /// the system's memory (render::GxSessionDesc::systemTexelStaging).
         bool systemTexelStaging = false;
-        /// --gpu-trail 0|1|2|3 (the terminal's Render.SwitchGpuTrail): how far the GPU got, kept for a lost
+        /// Render.SwitchGpuTrail 0|1|2|3 (the terminal's setting): how far the GPU got, kept for a lost
         /// device's report (render::GxSessionDesc::gpuTrail).
         uint32_t gpuTrail = 1;
-        /// The engine's scheduler: the switch thread registers with it, and the render session runs its parallel work
-        /// (M2 model animation, culling) through its task-set table. Null: that work runs on the switch thread.
-        runtime::Scheduler* scheduler = nullptr;
+        /// The host's scheduler service: the render session runs its parallel work (M2 model animation, culling)
+        /// through its task sets, and the switch thread is registered with it on its first use. Null: that work runs on
+        /// the switch thread.
+        const WXL_HostSchedulerApi* scheduler = nullptr;
     };
 
     class GxSwitchGateway
     {
     public:
-        GxSwitchGateway(link::EngineLink& link, GxSwitchOptions options);
+        explicit GxSwitchGateway(GxSwitchOptions options);
         ~GxSwitchGateway();
         GxSwitchGateway(const GxSwitchGateway&)            = delete;
         GxSwitchGateway& operator=(const GxSwitchGateway&) = delete;
 
-        /// The message handlers on the link, and the gateway's thread started (before EngineLink::Start).
-        void Register();
+        /// The message handlers registered with the host, and the gateway's thread started. False when the host refuses a
+        /// handler (nothing runs then).
+        bool Register();
         /// The periodic lines (from the periodic thread), then the period starts again.
         void LogPeriodic();
         /// Ends the session and the gateway's thread.
@@ -141,6 +135,12 @@ namespace wxl::host::gateway
         void HandleGpuQuery();
         void SignalCloseLocked();
 
+        // The terminal's messages, called by the host on its ingest thread (HostPluginApi.h, RegisterMessage).
+        static void __cdecl OnGpuQueryMessage(void* user, uint16_t id, const void* payload, uint32_t bytes);
+        static void __cdecl OnStartMessage(void* user, uint16_t id, const void* payload, uint32_t bytes);
+        static void __cdecl OnResizeMessage(void* user, uint16_t id, const void* payload, uint32_t bytes);
+        static void __cdecl OnStopMessage(void* user, uint16_t id, const void* payload, uint32_t bytes);
+
         // switch/SwitchSession.cpp
         void                     RunSession(std::stop_token stop, Pending req);
         std::unique_ptr<Session> OpenSession(Pending& req);
@@ -148,7 +148,6 @@ namespace wxl::host::gateway
         bool                     WaitBetweenFrames(std::stop_token stop, Session& session);
         bool                     EndFrame(Session& session, const sw::StreamFrame& frame);
 
-        link::EngineLink&                  m_link;
         GxSwitchOptions                    m_options;
         std::unique_ptr<sw::SwitchStatus>  m_status;
         std::unique_ptr<sw::SwitchStats>   m_stats;

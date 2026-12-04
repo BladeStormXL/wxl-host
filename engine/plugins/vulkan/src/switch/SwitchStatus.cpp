@@ -2,21 +2,22 @@
 
 #include "switch/SwitchStatus.hpp"
 
-#include "wxl/host/foundation/Log.hpp"
-#include "wxl/host/protocol/Protocol.gen.hpp"
+#include "HostAccess.hpp"
 
-namespace wxl::host::gateway::sw
+#include "wxl/host/protocol/VulkanOpcodes.hpp"
+
+namespace wxl::host::vkplugin::sw
 {
     void SwitchStatus::Post(SwitchState state, std::string_view text)
     {
-        protocol::GxSwitchStatus st{};
+        protocol::vulkan::GxSwitchStatus st{};
         st.state = static_cast<uint32_t>(state);
-        PostWithText(m_link, st, text);
+        PostWithText(st, text);
     }
 
     void SwitchStatus::Fail(std::string_view what, std::string_view why)
     {
-        foundation::Log::Info("host: gx switch: {} ({})", what, why);
+        Log::Info("gx switch: {} ({})", what, why);
         Post(SwitchState::failed, why);
     }
 }

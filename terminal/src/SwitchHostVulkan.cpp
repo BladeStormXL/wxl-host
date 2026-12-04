@@ -1,5 +1,5 @@
-// The terminal's side of the Vulkan switch in a build with Vulkan (SwitchHost.hpp). The code is what Module.cpp held
-// for Render.VulkanBackend: the engine's renderer arguments, the device factory, the settings it follows, the frame events.
+// The terminal's side of the Vulkan switch in a build with Vulkan (SwitchHost.hpp). The code is what Module.cpp holds
+// for Render.VulkanBackend: the load of the engine's Vulkan plugin, the device factory, the settings it follows, the frame events.
 
 #include "SwitchHost.hpp"
 
@@ -9,6 +9,7 @@
 #include "bridges/gx/GxNative.hpp"
 #include "bridges/gx/NativeM2.hpp"
 #include "bridges/gx/SceneTags.hpp"
+#include "bridges/gx/switch/VulkanPlugin.hpp"
 
 #include <wxl/wxl.hpp>
 
@@ -21,34 +22,39 @@ namespace wxl::host::terminal::switchhost
 {
     namespace vk = wxl::host::terminal::gx::vkdevice;
     namespace m2 = wxl::host::terminal::gx::nativem2;
+    namespace sw = wxl::host::terminal::gx::sw;
 
-    void SwitchHost::Configure(const RenderSettings& render, std::wstring& engineArguments, TerminalLink& link, FatalFn onFatal)
+    void SwitchHost::Configure(const RenderSettings& render, int timingSample, const std::wstring& pluginFolder, TerminalLink& link,
+                               FatalFn onFatal)
     {
-        m_active = render.VulkanBackend;
-        // The engine starts nothing of Vulkan unless told: --render-vulkan for the switch (which needs the engine's GPU
-        // probe, the answer to its RenderGpuQuery), --render-probe on for the probe alone (Render.Probe, a diagnostic).
-        if (m_active)
-            engineArguments += L" --render-vulkan";
-        else if (render.Probe)
-            engineArguments += L" --render-probe on";
-        if (m_active || render.Probe)
+        m_link    = &link;
+        m_onFatal = onFatal;
+        m_active  = render.VulkanBackend;
+        // The engine starts nothing of Vulkan unless the plugin is loaded: with Render.VulkanBackend for the switch (which
+        // needs the plugin's GPU probe, the answer to its RenderGpuQuery), with Render.Probe for the probe alone (a diagnostic).
+        m_loadPlugin = m_active || render.Probe;
+        if (m_loadPlugin)
         {
+            sw::VulkanPluginOptions options;
+            options.vulkanBackend = m_active;
+            options.probe         = render.Probe;
             const std::string& adapter = render.Adapter;
             if (!adapter.empty() && adapter.find_first_of(" \t\"") == std::string::npos)
-                engineArguments += L" --render-adapter " + std::wstring(adapter.begin(), adapter.end());
+                options.adapter = adapter;
             else if (!adapter.empty())
                 wxl::Log::Warn("terminal: Render.Adapter '{}' ignored: an index or vvvv:dddd, without spaces", adapter);
-            if (render.Floor == 1 || m_active) engineArguments += L" --render-floor fatal";
+            options.floorFatal = render.Floor == 1 || m_active;
+            // Where the plugin writes the texels on their way to an image, and how far the GPU got for a lost device's report
+            // (read at the plugin's start).
+            options.texelsInSystemMemory = render.SwitchTexelsInSystemMemory;
+            options.gpuTrail             = std::clamp(render.SwitchGpuTrail, 0, 3);
+            options.timingSample         = timingSample;
+            m_pluginPath                 = sw::VulkanPluginPath(pluginFolder);
+            m_pluginSettings             = sw::VulkanPluginSettings(options);
         }
         if (m_active)
-        {
-            // Where the engine writes the texels on their way to an image (read at the engine's start).
-            engineArguments += render.SwitchTexelsInSystemMemory ? L" --texel-staging system" : L" --texel-staging device";
-            // How far the GPU got, for a lost device's report (read at the engine's start).
-            engineArguments += L" --gpu-trail " + std::to_wstring(std::clamp(render.SwitchGpuTrail, 0, 3));
             wxl::Log::Info("terminal: the switch's texels written by the engine into {} (Render.SwitchTexelsInSystemMemory)",
                            render.SwitchTexelsInSystemMemory ? "the system's memory, copied by the GPU" : "the GPU's memory through the bus");
-        }
         // wxl.gxnative in both modes (Available() answers 0 with the client's D3D9).
         wxl::host::terminal::gx::native::Publish(m_active);
         if (m_active)
@@ -57,6 +63,20 @@ namespace wxl::host::terminal::switchhost
             if (!vk::InstallFactory(link, onFatal))
                 onFatal("Render.VulkanBackend is on but this core has no wxl.graphics.device v2 (see wxl-core.log)");
         }
+    }
+
+    void SwitchHost::EngineReady()
+    {
+        if (!m_loadPlugin) return;
+        std::string error;
+        if (sw::LoadVulkanPlugin(*m_link, m_pluginPath, m_pluginSettings, error))
+        {
+            wxl::Log::Info("terminal: the engine's Vulkan plugin is loaded ({})", m_active ? "Render.VulkanBackend" : "Render.Probe, the probe alone");
+            return;
+        }
+        // No fallback with the switch on: the game stops with the reason, as for a missing engine.
+        if (m_active) m_onFatal(error.c_str());
+        wxl::Log::Warn("terminal: {} (Render.Probe: the game goes on)", error);
     }
 
     void SwitchHost::Start(const GxSettings& gx, const RenderSettings& render)

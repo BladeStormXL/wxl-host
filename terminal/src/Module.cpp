@@ -178,16 +178,16 @@ class Terminal : public Extension
         Log::Info("terminal: {}", wxl::host::kernels::Select(kernels, wxl::host::cpu::Detect()).line);
         const char* kernelsArg = kernels.automatic ? "auto" : wxl::host::kernels::LevelName(kernels.cap);
         options.extraArguments += L" --kernels " + std::wstring(kernelsArg, kernelsArg + std::strlen(kernelsArg));
-        // The renderer's start (the Vulkan switch, or the probe alone), on the engine's command line, and the switch's
-        // device factory. Without Render.VulkanBackend the engine starts nothing of Vulkan.
-        m_switch.Configure(sRender, options.extraArguments, m_link, &StopTheGame);
-        // The per-draw timers' sample, the terminal's capture timers and the engine's (on its command line).
+        // The per-draw timers' sample: the terminal's capture timers and the Vulkan plugin's (a setting of its load).
         const int timingSample = std::clamp(sGx.TimingSample, 1, 64);
-        options.extraArguments += L" --timing-sample " + std::to_wstring(timingSample);
         wxl::host::terminal::gx::capture::SetCostSample(static_cast<uint32_t>(timingSample));
         Log::Info("terminal: capture and engine timers (Gx.TimingSample): {}; a draw and a constants write are timed one call in {} and "
                   "scaled, the other calls every time",
                   timingSample == 1 ? "every call" : "sampled", timingSample);
+        // The Vulkan side (the switch, or the probe alone) is the engine's plugin wxl-host-vulkan64.dll, beside the engine: its
+        // settings and the switch's device factory are prepared here, the plugin is loaded once the engine is up (OnReady
+        // below). Without Render.VulkanBackend or Render.Probe the plugin is not loaded and nothing of Vulkan starts.
+        m_switch.Configure(sRender, timingSample, folder, m_link, &StopTheGame);
         m_startThread    = GetCurrentThreadId();
         m_ageAtLaunch    = ProcessAgeMillis();
         m_loader         = ReadLoaderTimes();
@@ -206,6 +206,8 @@ class Terminal : public Extension
                       m_ageAtLaunch, m_loader.wow, m_loader.core, wxl::host::protocol::kVersionMajor, wxl::host::protocol::kVersionMinor,
                       wxl::host::protocol::kSchemaHash,
                       m_link.Header().arenaBytes >> 20, m_link.Header().syncSlotCount);
+            // Before anything asks the engine for the GPU: the Vulkan plugin, with its settings.
+            m_switch.EngineReady();
         });
         std::string error;
         if (!m_link.Launch(options, error)) StopTheGame(error.c_str());

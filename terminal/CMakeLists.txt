@@ -32,9 +32,11 @@ set(wxl_host_terminal_link wxl-host-terminal-link wxl-host-terminal-gx wxl-host-
 set(wxl_host_vulkan_hooks "")
 
 if(WXL_HOST_VULKAN)
-    # The display device and the engine's session of the Vulkan switch, without the SDK: the extension
-    # and its test without Wow.exe (tests/terminal/GxSwitchTest.cpp) share it.
-    add_library(wxl-host-terminal-switch STATIC src/bridges/gx/switch/SwitchDisplay.cpp src/bridges/gx/switch/SwitchLatency.cpp)
+    # The display device, the engine's session of the Vulkan switch and the load of the engine's Vulkan plugin, without the
+    # SDK: the extension and its test without Wow.exe (tests/terminal/GxSwitchTest.cpp) share it.
+    add_library(wxl-host-terminal-switch STATIC src/bridges/gx/switch/SwitchDiagnostics.cpp src/bridges/gx/switch/SwitchDisplay.cpp
+        src/bridges/gx/switch/SwitchDisplayEngine.cpp src/bridges/gx/switch/SwitchLatency.cpp
+        src/bridges/gx/switch/VulkanPlugin.cpp)
     target_include_directories(wxl-host-terminal-switch PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(wxl-host-terminal-switch PUBLIC wxl-host-terminal-link wxl-host-protocol d3d11 dxgi)
     wxl_host_target_options(wxl-host-terminal-switch STANDARD 20)

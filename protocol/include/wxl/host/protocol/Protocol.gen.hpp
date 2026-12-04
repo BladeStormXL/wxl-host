@@ -13,8 +13,8 @@ namespace wxl::host::protocol
     inline constexpr uint32_t kVersionMajor = 0;
     inline constexpr uint32_t kVersionMinor = 8;
     /// 64-bit FNV-1a fingerprint of the canonical schema, compared by the handshake.
-    inline constexpr uint64_t kSchemaHash = 0xBCC269A0C2A674E9ULL;
-    inline constexpr uint32_t kMessageCount = 34;
+    inline constexpr uint64_t kSchemaHash = 0x65E98765A842D6F9ULL;
+    inline constexpr uint32_t kMessageCount = 28;
 
     enum class Sender : uint8_t
     {
@@ -30,12 +30,6 @@ namespace wxl::host::protocol
         FrameBegin = 10,
         FrameEnd = 11,
         FrameDone = 12,
-        RenderGpuQuery = 27,
-        RenderGpuReply = 28,
-        GxSwitchStart = 29,
-        GxSwitchResize = 30,
-        GxSwitchStatus = 31,
-        GxSwitchStop = 32,
         FilesStart = 200,
         FilesStartReply = 201,
         ArchiveOpen = 202,
@@ -157,120 +151,6 @@ namespace wxl::host::protocol
     static_assert(alignof(FrameDone) == 4);
     static_assert(offsetof(FrameDone, frame) == 0);
     static_assert(offsetof(FrameDone, workMicros) == 4);
-
-    /// Terminal queries the host's chosen Vulkan GPU (floor status, adapter LUID, keyed mutex capability) before creating its D3D11 swapchain.
-    struct RenderGpuQuery
-    {
-        static constexpr MessageId kId     = MessageId::RenderGpuQuery;
-        static constexpr Sender    kSender = Sender::Terminal;
-
-        uint32_t flags;
-        uint32_t pad0;
-    };
-    static_assert(sizeof(RenderGpuQuery) == 8);
-    static_assert(alignof(RenderGpuQuery) == 4);
-    static_assert(offsetof(RenderGpuQuery, flags) == 0);
-    static_assert(offsetof(RenderGpuQuery, pad0) == 4);
-
-    /// Answer to RenderGpuQuery: `floorMet` 1 if a Vulkan GPU meets the floor; `keyedMutex` 1 if VK_KHR_win32_keyed_mutex is available; `(luidLow, luidHigh)` is the DXGI adapter LUID; UTF-8 GPU name or reason follows (`textBytes`).
-    struct RenderGpuReply
-    {
-        static constexpr MessageId kId     = MessageId::RenderGpuReply;
-        static constexpr Sender    kSender = Sender::Engine;
-
-        uint32_t floorMet;
-        uint32_t keyedMutex;
-        uint32_t luidLow;
-        int32_t luidHigh;
-        uint32_t textBytes;
-        uint32_t pad0;
-    };
-    static_assert(sizeof(RenderGpuReply) == 24);
-    static_assert(alignof(RenderGpuReply) == 4);
-    static_assert(offsetof(RenderGpuReply, floorMet) == 0);
-    static_assert(offsetof(RenderGpuReply, keyedMutex) == 4);
-    static_assert(offsetof(RenderGpuReply, luidLow) == 8);
-    static_assert(offsetof(RenderGpuReply, luidHigh) == 12);
-    static_assert(offsetof(RenderGpuReply, textBytes) == 16);
-    static_assert(offsetof(RenderGpuReply, pad0) == 20);
-
-    /// Terminal asks the engine to start the primary Vulkan CGxDevice replay reading from `streamSection` (UTF-16 name follows, `streamNameBytes`) and rendering into two duplicated D3D11 shared NT handles (`sharedHandle0`, `sharedHandle1`) at width x height.
-    struct GxSwitchStart
-    {
-        static constexpr MessageId kId     = MessageId::GxSwitchStart;
-        static constexpr Sender    kSender = Sender::Terminal;
-
-        uint32_t width;
-        uint32_t height;
-        uint32_t keyedMutex;
-        uint32_t flags;
-        Handle sharedHandle0;
-        Handle sharedHandle1;
-        uint64_t streamSectionBytes;
-        uint32_t streamNameBytes;
-        uint32_t pad0;
-    };
-    static_assert(sizeof(GxSwitchStart) == 40);
-    static_assert(alignof(GxSwitchStart) == 8);
-    static_assert(offsetof(GxSwitchStart, width) == 0);
-    static_assert(offsetof(GxSwitchStart, height) == 4);
-    static_assert(offsetof(GxSwitchStart, keyedMutex) == 8);
-    static_assert(offsetof(GxSwitchStart, flags) == 12);
-    static_assert(offsetof(GxSwitchStart, sharedHandle0) == 16);
-    static_assert(offsetof(GxSwitchStart, sharedHandle1) == 20);
-    static_assert(offsetof(GxSwitchStart, streamSectionBytes) == 24);
-    static_assert(offsetof(GxSwitchStart, streamNameBytes) == 32);
-    static_assert(offsetof(GxSwitchStart, pad0) == 36);
-
-    /// Terminal asks the engine to resize backbuffer/depth to width x height and re-import the two duplicated shared NT handles while preserving shaders, textures, and pools.
-    struct GxSwitchResize
-    {
-        static constexpr MessageId kId     = MessageId::GxSwitchResize;
-        static constexpr Sender    kSender = Sender::Terminal;
-
-        uint32_t width;
-        uint32_t height;
-        uint32_t keyedMutex;
-        uint32_t pad0;
-        Handle sharedHandle0;
-        Handle sharedHandle1;
-    };
-    static_assert(sizeof(GxSwitchResize) == 24);
-    static_assert(alignof(GxSwitchResize) == 4);
-    static_assert(offsetof(GxSwitchResize, width) == 0);
-    static_assert(offsetof(GxSwitchResize, height) == 4);
-    static_assert(offsetof(GxSwitchResize, keyedMutex) == 8);
-    static_assert(offsetof(GxSwitchResize, pad0) == 12);
-    static_assert(offsetof(GxSwitchResize, sharedHandle0) == 16);
-    static_assert(offsetof(GxSwitchResize, sharedHandle1) == 20);
-
-    /// Answer to GxSwitchStart / GxSwitchResize / GxSwitchStop: `state` 1 running, 2 refused, 3 stopped. Optional UTF-8 text follows (`textBytes`).
-    struct GxSwitchStatus
-    {
-        static constexpr MessageId kId     = MessageId::GxSwitchStatus;
-        static constexpr Sender    kSender = Sender::Engine;
-
-        uint32_t state;
-        uint32_t textBytes;
-    };
-    static_assert(sizeof(GxSwitchStatus) == 8);
-    static_assert(alignof(GxSwitchStatus) == 4);
-    static_assert(offsetof(GxSwitchStatus, state) == 0);
-    static_assert(offsetof(GxSwitchStatus, textBytes) == 4);
-
-    /// Terminal stops the primary Vulkan GX session and frees Vulkan resources.
-    struct GxSwitchStop
-    {
-        static constexpr MessageId kId     = MessageId::GxSwitchStop;
-        static constexpr Sender    kSender = Sender::Terminal;
-
-        uint32_t reason;
-        uint32_t pad0;
-    };
-    static_assert(sizeof(GxSwitchStop) == 8);
-    static_assert(alignof(GxSwitchStop) == 4);
-    static_assert(offsetof(GxSwitchStop, reason) == 0);
-    static_assert(offsetof(GxSwitchStop, pad0) == 4);
 
     /// The client's paths and locale, before its first archive: base path, data path, data path 2, locale strings follow (sizes here). The engine opens the planned chain ahead.
     struct FilesStart
@@ -643,12 +523,6 @@ namespace wxl::host::protocol
     X(FrameBegin, 10, Terminal) \
     X(FrameEnd, 11, Terminal) \
     X(FrameDone, 12, Engine) \
-    X(RenderGpuQuery, 27, Terminal) \
-    X(RenderGpuReply, 28, Engine) \
-    X(GxSwitchStart, 29, Terminal) \
-    X(GxSwitchResize, 30, Terminal) \
-    X(GxSwitchStatus, 31, Engine) \
-    X(GxSwitchStop, 32, Terminal) \
     X(FilesStart, 200, Terminal) \
     X(FilesStartReply, 201, Engine) \
     X(ArchiveOpen, 202, Terminal) \
