@@ -62,6 +62,7 @@ if(WXL_HOST_VULKAN AND NOT WXL_HOST_ARCH STREQUAL "x64")
     target_link_libraries(wxl-host-render-shared-x86 PRIVATE wxl-host-dep-doctest d3d11 dxgi)
     wxl_host_target_options(wxl-host-render-shared-x86 STANDARD 20)
     add_test(NAME wxl-host-render-shared-x86 COMMAND wxl-host-render-shared-x86 --producer "${WXL_HOST_RENDER_PRODUCER_EXE}")
+    set_tests_properties(wxl-host-render-shared-x86 PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The log text helpers (a line is never cut without a trace) and the timing sample, in both architectures.

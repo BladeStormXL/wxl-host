@@ -4,6 +4,8 @@
 // keyed mutex (and the variant without).
 // Every frame's colour encodes its number; every frame is checked. The producer runs under the validation layer and
 // fails on any message. Each case runs on GPU 0 and GPU 1 when they meet the floor. Nothing opens a window.
+// A GPU the 32-bit DXGI does not list (wine's lists fewer adapters than Vulkan), or whose D3D11 does not implement NT
+// shared handles (wine's 32-bit one), is skipped; with none left the test exits 77, which ctest reports as skipped.
 //
 //   wxl-host-render-shared-x86 --producer <wxl-host-render-producer.exe>
 
@@ -25,6 +27,8 @@ using namespace wxl::host::render::test;
 
 namespace {
     std::wstring g_producer;
+    uint32_t g_ran = 0;      ///< GPUs a case ran on, over every case
+    uint32_t g_unlisted = 0; ///< GPUs skipped because DXGI does not list them or cannot share with them
     constexpr uint32_t kWidth = 1920;
     constexpr uint32_t kHeight = 1080;
     constexpr uint32_t kFrames = 120;
@@ -50,6 +54,7 @@ namespace {
 
     struct Outcome {
         bool skipped = false;
+        bool unlisted = false; ///< skipped: no adapter with the host's LUID, or no NT shared handles
         std::string why;
         uint32_t checked = 0;
         uint32_t wrong = 0;
@@ -152,7 +157,15 @@ namespace {
                 }
             }
 
-            REQUIRE_MESSAGE(chosen, "DXGI has no adapter with the host's LUID");
+            if (!chosen) {
+                factory->Release();
+                TerminateProcess(process.hProcess, 0);
+                finish();
+                out.skipped = true;
+                out.unlisted = true;
+                out.why = "DXGI lists no adapter with the host's LUID";
+                return out;
+            }
             ID3D11Device* base = nullptr;
             REQUIRE(SUCCEEDED(D3D11CreateDevice(chosen, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &base, nullptr, &context)));
             base->QueryInterface(__uuidof(ID3D11Device1), reinterpret_cast<void**>(&device));
@@ -180,8 +193,26 @@ namespace {
                 IDXGIResource1* resource = nullptr;
                 textures[i]->QueryInterface(__uuidof(IDXGIResource1), reinterpret_cast<void**>(&resource));
                 HANDLE nt = nullptr;
-                REQUIRE(SUCCEEDED(resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &nt)));
+                const HRESULT shared = resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &nt);
                 resource->Release();
+
+                // A D3D11 without NT shared handles (wine's 32-bit one): this GPU is skipped, as an unlisted one.
+                if (shared == E_NOTIMPL) {
+                    for (int j = 0; j < 2; j++) {
+                        Release(mutexes[j]);
+                        Release(textures[j]);
+                    }
+                    Release(context);
+                    Release(device);
+                    TerminateProcess(process.hProcess, 0);
+                    finish();
+                    out.skipped = true;
+                    out.unlisted = true;
+                    out.why = "this D3D11 does not implement NT shared handles";
+                    return out;
+                }
+
+                REQUIRE(SUCCEEDED(shared));
                 HANDLE there = nullptr;
                 REQUIRE(DuplicateHandle(GetCurrentProcess(), nt, process.hProcess, &there, 0, FALSE, DUPLICATE_SAME_ACCESS));
                 CloseHandle(nt);
@@ -303,6 +334,7 @@ namespace {
 
             if (o.skipped) {
                 MESSAGE("GPU " << adapter << " skipped: " << o.why);
+                g_unlisted += o.unlisted;
                 continue;
             }
 
@@ -314,6 +346,13 @@ namespace {
             CHECK(o.wrong == 0);
 
             ran++;
+        }
+
+        g_ran += ran;
+
+        if (ran == 0 && g_unlisted > 0) {
+            MESSAGE("no GPU this DXGI lists: skipped");
+            return;
         }
 
         CHECK(ran > 0);
@@ -345,5 +384,6 @@ int main(int argc, char** argv) {
     }
 
     context.applyCommandLine(argc, argv);
-    return context.run();
+    const int result = context.run();
+    return result == 0 && g_ran == 0 && g_unlisted > 0 ? 77 : result;
 }
