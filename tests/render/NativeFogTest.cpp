@@ -2,7 +2,7 @@
 // its shaders/RetailFog.hlsli, built here by DXC with the flags of NativeShaders.cmake, as that extension's build does), run
 // by the runner (replay/NativePasses.cpp) over the window's depth (kNativePassReadsDepth) and blended by its alpha
 // (kNativePassBlend), against its CPU twin of the same checkout: src/fog/RetailFogModel.cpp (the fog, held by that
-// extension's tests to the retail disassembly and to its Direct3D 9 program) with src/fog/RetailFogPixel.hpp (the pixel's
+// extension's tests to numbers worked out by hand and to its Direct3D 9 program) with src/fog/RetailFogPixel.hpp (the pixel's
 // position from the depth, the blend), the fog style applied by src/fog/FogStyles.cpp.
 //
 // The scene: 128x128, cells of 4x4 pixels, each cleared to a colour of its own and given a depth of its own by a draw that
