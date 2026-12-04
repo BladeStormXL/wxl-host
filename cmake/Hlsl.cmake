@@ -1,21 +1,22 @@
 # HLSL compiled to SPIR-V by DXC when the engine is built, and embedded as C++ arrays. Nothing is compiled when the
 # game runs.
 #
-# DXC is WXL_HOST_DXC_EXECUTABLE when set, else the Vulkan SDK's (VULKAN_SDK), else the one on the PATH. Its version is
-# checked against WXL_HOST_DXC_MINIMUM and written at configure time.
+# DXC is WXL_HOST_DXC_EXECUTABLE when set, else the Vulkan SDK's (VULKAN_SDK), else the one on the PATH, else
+# ~/.local/opt/dxc/bin (a Linux build of DXC). Its version is checked against WXL_HOST_DXC_MINIMUM and written at
+# configure time.
 
 set(WXL_HOST_DXC_EXECUTABLE "" CACHE FILEPATH "DXC with its SPIR-V back end (empty: the Vulkan SDK's, then the PATH)")
 set(WXL_HOST_DXC_MINIMUM "1.8.0" CACHE STRING "The oldest DXC accepted (major.minor.patch)")
 
 if(NOT WXL_HOST_DXC_EXECUTABLE)
-    find_program(_ms_dxc NAMES dxc HINTS "$ENV{VULKAN_SDK}/Bin" NO_CACHE)
+    find_program(_ms_dxc NAMES dxc HINTS "$ENV{VULKAN_SDK}/Bin" PATHS "$ENV{HOME}/.local/opt/dxc/bin" NO_CACHE)
     if(_ms_dxc)
         set(WXL_HOST_DXC_EXECUTABLE "${_ms_dxc}" CACHE FILEPATH "DXC with its SPIR-V back end" FORCE)
     endif()
 endif()
 
 if(NOT WXL_HOST_DXC_EXECUTABLE OR NOT EXISTS "${WXL_HOST_DXC_EXECUTABLE}")
-    message(FATAL_ERROR "the engine's shaders need DXC: install the Vulkan SDK, or pass -DMS_DXC_EXECUTABLE=<path to dxc.exe>")
+    message(FATAL_ERROR "the engine's shaders need DXC: install the Vulkan SDK, or pass -DWXL_HOST_DXC_EXECUTABLE=<path to dxc>")
 endif()
 
 # "dxcompiler.dll: 1.9(5512-01b62ad4)(1.9.0.5512) - ...": the first a.b.c.d is the version.

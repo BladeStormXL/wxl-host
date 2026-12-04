@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -310,7 +311,7 @@ namespace
 
         bool Load(const std::wstring& path, std::string& error)
         {
-            std::ifstream in(path, std::ios::binary | std::ios::ate);
+            std::ifstream in(std::filesystem::path(path), std::ios::binary | std::ios::ate);
             if (!in) return error = "cannot open the capture", false;
             file.resize(static_cast<size_t>(in.tellg()));
             in.seekg(0);

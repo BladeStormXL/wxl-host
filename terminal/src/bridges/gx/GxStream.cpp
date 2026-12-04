@@ -22,7 +22,8 @@ using namespace wxl::host::terminal::gx;
 
 // File scope, not in a namespace: the assembly stubs name them.
 static Frame       g_msGxFrame;              ///< the frame under way; `calls` first, so the stubs index it by slot
-static const void* g_msGxStock[kSlotCount];  ///< the function each slot of the stock vtable held
+// void*, not const void*: the thunks cast it to a function pointer, which clang refuses from a pointer to const.
+static void*       g_msGxStock[kSlotCount];  ///< the function each slot of the stock vtable held
 
 // One stub per slot: count the call, jump to the stock function (inc and jmp leave every register but the flags,
 // which no __thiscall caller keeps across a call).
@@ -386,7 +387,7 @@ namespace wxl::host::terminal::gx
         g_copyStorage[0] = table[-1];
         for (uint32_t i = 0; i < kSlotCount; ++i)
         {
-            g_msGxStock[i] = table[i];
+            g_msGxStock[i] = const_cast<void*>(table[i]);
             g_copy[i]      = ThunkOf(i);
         }
         g_stock      = table;

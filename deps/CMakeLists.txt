@@ -28,7 +28,12 @@ target_compile_definitions(wxl-host-dep-directxmath INTERFACE _XM_SSE4_INTRINSIC
 # --- Compiled, x64 only -------------------------------------------------------------------------------
 function(wxl_host_dep_options target)
     set_target_properties(${target} PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    target_compile_options(${target} PRIVATE /W0 /arch:SSE4.2)
+    wxl_host_arch_flags(arch sse42)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W0 ${arch})
+    else()
+        target_compile_options(${target} PRIVATE -w ${arch})
+    endif()
 endfunction()
 
 # xxHash, with its runtime dispatch (scalar, SSE2, AVX2, AVX-512 picked by cpuid).

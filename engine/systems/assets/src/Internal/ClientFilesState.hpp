@@ -145,7 +145,7 @@ namespace wxl::host::assets {
             return diskHash;
         }
 
-        std::move_only_function<void(std::shared_ptr<void>)> releaser;
+        std::function<void(std::shared_ptr<void>)> releaser;
 
         std::mutex filesMutex;
         std::vector<OpenFile> files;

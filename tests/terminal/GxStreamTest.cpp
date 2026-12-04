@@ -178,7 +178,7 @@ namespace
     template <class R, class... A>
     R Virtual(void* self, uint32_t index, A... args)
     {
-        const void* const* vptr;
+        void* const* vptr;  // not const void*: a function pointer cannot be cast from a pointer to const
         std::memcpy(&vptr, self, sizeof vptr);
         return reinterpret_cast<R(__fastcall*)(void*, void*, A...)>(vptr[index])(self, nullptr, args...);
     }
@@ -189,8 +189,9 @@ namespace
     };
 
     /// A two-argument __thiscall slot called from assembly, with callee-saved registers loaded with markers: what
-    /// they hold after it, and how far esp moved (0: the callee cleaned its 8 bytes).
-    Registers CallTwo(void* self, uint32_t index, uint32_t a0, uint32_t a1)
+    /// they hold after it, and how far esp moved (0: the callee cleaned its 8 bytes). Never inlined: in a caller that
+    /// realigns its stack, clang reaches the locals through esi, which the block loads with a marker.
+    __declspec(noinline) Registers CallTwo(void* self, uint32_t index, uint32_t a0, uint32_t a1)
     {
         Registers r{};
         uint32_t  before = 0, after = 0, b = 0, s = 0, d = 0;

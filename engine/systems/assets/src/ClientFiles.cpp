@@ -326,7 +326,7 @@ namespace wxl::host::assets {
         return !file.handle || file.handle->opened.load(std::memory_order_acquire);
     }
 
-    void ClientFiles::SetReleaser(std::move_only_function<void(std::shared_ptr<void>)> releaser) {
+    void ClientFiles::SetReleaser(std::function<void(std::shared_ptr<void>)> releaser) {
         m_state->releaser = std::move(releaser);
     }
 

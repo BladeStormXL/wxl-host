@@ -1,4 +1,49 @@
 # Functions shared by the repository's targets: compiler options, module libraries, tests.
+#
+# Two compilers: MSVC (the Visual Studio presets) and clang for mingw-w64 (build.sh, the toolchains of
+# cmake/toolchain and of the SDK). Each MSVC option has its clang equivalent below.
+
+# wxl_host_arch_flags(<out> <sse42|avx2|avx512>): the options that let a unit use an instruction set above the
+# base (SSE2). With clang, each level names the features the kernels' dispatch checks for it (kernels/src/Kernels.cpp).
+function(wxl_host_arch_flags out level)
+    if(MSVC)
+        set(flags_sse42 /arch:SSE4.2)
+        set(flags_avx2 /arch:AVX2)
+        set(flags_avx512 /arch:AVX512)
+    else()
+        set(flags_sse42 -msse4.2 -mpopcnt)
+        set(flags_avx2 ${flags_sse42} -mavx2 -mfma -mbmi -mbmi2 -mlzcnt -mmovbe -mf16c)
+        set(flags_avx512 ${flags_avx2} -mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl)
+    endif()
+    if(NOT DEFINED flags_${level})
+        message(FATAL_ERROR "wxl_host_arch_flags: unknown level ${level}")
+    endif()
+    set(${out} ${flags_${level}} PARENT_SCOPE)
+endfunction()
+
+# wxl_host_large_address_aware(<target>): a 32-bit program that may use the addresses above 2 GiB.
+function(wxl_host_large_address_aware target)
+    if(MSVC)
+        target_link_options(${target} PRIVATE /LARGEADDRESSAWARE)
+    else()
+        target_link_options(${target} PRIVATE -Wl,--large-address-aware)
+    endif()
+endfunction()
+
+# wxl_host_wide_main(<target>): a program whose entry is wmain. MSVC finds it alone; mingw-w64 starts it with -municode.
+function(wxl_host_wide_main target)
+    if(NOT MSVC)
+        target_link_options(${target} PRIVATE -municode)
+    endif()
+endfunction()
+
+# wxl_host_ms_asm(<target>): code with MSVC's x86 assembly (__asm blocks, __declspec(naked) stubs). clang reads it
+# with the options the SDK gives extensions (wxl_compile_options); MSVC needs none.
+function(wxl_host_ms_asm target)
+    if(NOT MSVC)
+        target_compile_options(${target} PRIVATE -fms-extensions -fasm-blocks)
+    endif()
+endfunction()
 
 # Options for all our own code (not the dependencies of deps/).
 function(wxl_host_target_options target)
@@ -11,7 +56,20 @@ function(wxl_host_target_options target)
         CXX_STANDARD_REQUIRED ON
         CXX_EXTENSIONS OFF
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus /Zc:preprocessor /EHsc)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus /Zc:preprocessor /EHsc)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -finput-charset=UTF-8 -fexec-charset=UTF-8)
+        # No a * b + c fused into one rounding, as MSVC without /fp:contract: the kernels' variants give the same bits
+        # (their units also say #pragma fp_contract(off), which clang does not read).
+        target_compile_options(${target} PRIVATE -ffp-contract=off)
+        # SSE2 floats in x86, MSVC's default there (/arch:SSE2); x64 always has them.
+        if(WXL_HOST_ARCH STREQUAL "x86")
+            target_compile_options(${target} PRIVATE -msse2 -mfpmath=sse)
+        endif()
+        # The C++ runtime linked in, as MSVC's MultiThreaded does: the programs run beside no libc++ DLL.
+        target_link_options(${target} PRIVATE -static)
+    endif()
     target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 endfunction()
 

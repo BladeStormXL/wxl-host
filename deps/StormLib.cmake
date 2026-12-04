@@ -17,4 +17,8 @@ target_compile_definitions(wxl-host-dep-stormlib PUBLIC __STORMLIB_NO_STATIC_LIN
 target_link_libraries(wxl-host-dep-stormlib PUBLIC wininet)
 set_target_properties(wxl-host-dep-stormlib PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-target_compile_options(wxl-host-dep-stormlib PRIVATE /W0)
+if(MSVC)
+    target_compile_options(wxl-host-dep-stormlib PRIVATE /W0)
+else()
+    target_compile_options(wxl-host-dep-stormlib PRIVATE -w)
+endif()

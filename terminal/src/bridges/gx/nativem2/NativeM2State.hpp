@@ -7,6 +7,8 @@
 #include "bridges/gx/nativem2/NativeM2Internal.hpp"
 #include "bridges/gx/nativem2/NativeM2Textures.hpp"
 
+#include <intrin.h>
+
 #include <atomic>
 #include <cmath>
 #include <cstdint>

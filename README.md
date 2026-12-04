@@ -157,7 +157,9 @@ extern "C" __declspec(dllexport) int __cdecl WXL_HostPluginEntry(
 
 ## 🔨 Build from source
 
-Requires **Visual Studio 2026 (MSVC 19.5+)**, **CMake ≥ 3.24**, **Vulkan SDK** (with `dxc.exe` for HLSL → SPIR-V), and an installed **WarcraftXL SDK 1.3** prefix for the x86 terminal.
+Two ways: MSVC on Windows, or clang for mingw-w64 from Linux. Both need **CMake ≥ 3.25**, DXC (HLSL → SPIR-V) and an installed **WarcraftXL SDK 1.2** prefix for the x86 terminal.
+
+**Windows**: **Visual Studio 2026 (MSVC 19.5+)** and the **Vulkan SDK** (with `dxc.exe`).
 
 ```powershell
 # 1. Build the x64 host engine, launcher, and x64 test suites
@@ -169,6 +171,14 @@ ctest --test-dir build/x64 -C Release --output-on-failure
 cmake -S . -B build/x86 -G "Visual Studio 18 2026" -A Win32 -DCMAKE_PREFIX_PATH="<sdk-install-prefix>"
 cmake --build build/x86 --config Release --parallel
 ctest --test-dir build/x86 -C Release --output-on-failure
+```
+
+**Linux**: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (in `~/.local/opt/llvm-mingw` or on the `PATH`), Ninja, a Linux build of DXC (on the `PATH`, in `~/.local/opt/dxc/bin`, or `WXL_HOST_DXC_EXECUTABLE`), and wine for the tests. `build.sh` builds the x64 tree (`cmake/toolchain/mingw-x86_64.cmake`), then the x86 tree (the SDK's `toolchain/mingw-i686.cmake`) against the x64 tree's engine.
+
+```bash
+./build.sh --sdk <sdk-install-prefix>                         # both trees, Release
+./build.sh --sdk <sdk-install-prefix> --test                  # and ctest of both under wine
+./build.sh --sdk <sdk-install-prefix> --test --wow <Wow.exe>  # the tests that read the game's files too
 ```
 
 ---

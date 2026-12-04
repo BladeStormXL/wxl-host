@@ -224,7 +224,7 @@ namespace wxl::host::assets {
 
         /// Where a closed file's disk handle is let go: closing a handle costs too (the antivirus scans at close,
         /// about 0.14 ms the first time), so the caller may send it to another thread. The default releases at once.
-        void SetReleaser(std::move_only_function<void(std::shared_ptr<void>)> releaser);
+        void SetReleaser(std::function<void(std::shared_ptr<void>)> releaser);
 
         /// What @p name, which the client did not find with @p flags, is (MissingDiagnosis). Any thread; the
         /// first call lists every file name of the chain once (for the "same file name elsewhere" rule).

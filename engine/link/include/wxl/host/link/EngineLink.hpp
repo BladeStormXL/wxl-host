@@ -31,8 +31,8 @@
 
 namespace wxl::host::link
 {
-    using MessageHandler  = std::move_only_function<void(const transport::RecordView&)>;
-    using CallHandler     = std::move_only_function<void(const transport::SlotRequest&)>;
+    using MessageHandler  = std::function<void(const transport::RecordView&)>;
+    using CallHandler     = std::function<void(const transport::SlotRequest&)>;
     using PluginMessageFn = void(__cdecl*)(void* user, uint16_t id, const void* payload, uint32_t bytes);
     using PluginCallFn    = void(__cdecl*)(void* user, const transport::SlotRequest& request);
 
@@ -65,7 +65,7 @@ namespace wxl::host::link
         bool OnPluginCall(uint16_t kind, PluginCallFn fn, void* user);
 
         /// Called on the watch thread every second with (power changed, spin level); for the log.
-        void OnSpinChange(std::move_only_function<void(transport::SpinLevel, transport::SpinLevel, const char*)> fn)
+        void OnSpinChange(std::function<void(transport::SpinLevel, transport::SpinLevel, const char*)> fn)
         {
             m_onSpin = std::move(fn);
         }
@@ -154,7 +154,7 @@ namespace wxl::host::link
         std::array<PluginCallSlot, protocol::plugins::kPluginSlotCount> m_pluginCalls;
         SRWLOCK                                                         m_pluginRegLock = SRWLOCK_INIT;
 
-        std::move_only_function<void(transport::SpinLevel, transport::SpinLevel, const char*)> m_onSpin;
+        std::function<void(transport::SpinLevel, transport::SpinLevel, const char*)> m_onSpin;
         int32_t m_spareCores = 0;
 
         std::thread           m_requestsThread;

@@ -31,7 +31,11 @@ namespace wxl::host::kernels::variants
         };
 
         size_t outCount = 0;
+#if defined(__clang__)
+#pragma clang loop vectorize(disable)
+#else
 #pragma loop(no_vector)
+#endif
         for (size_t i = 0; i < count; ++i)
         {
             bool visible = true;
@@ -76,7 +80,11 @@ namespace wxl::host::kernels::variants
             nz[3] >= 0.0f ? maxZ : minZ, nz[4] >= 0.0f ? maxZ : minZ, nz[5] >= 0.0f ? maxZ : minZ,
         };
 
+#if defined(__clang__)
+#pragma clang loop vectorize(disable)
+#else
 #pragma loop(no_vector)
+#endif
         for (size_t i = 0; i < count; ++i)
         {
             uint8_t visible = 1u;

@@ -54,7 +54,7 @@ namespace wxl::host::runtime
 
         /// Runs `job` on an I/O thread of `lane`. Any thread. `bytes`: what the job reads, for the queue's measure.
         /// Returns the bytes already queued ahead of it in that lane.
-        uint64_t SubmitIo(IoLane lane, std::move_only_function<void()> job, uint64_t bytes = 0);
+        uint64_t SubmitIo(IoLane lane, std::function<void()> job, uint64_t bytes = 0);
 
         /// Bytes queued now in a lane (a measure: may change at once).
         uint64_t QueuedBytes(IoLane lane);
@@ -73,8 +73,8 @@ namespace wxl::host::runtime
     private:
         struct Item
         {
-            std::move_only_function<void()> job;
-            uint64_t                        bytes = 0;
+            std::function<void()> job;
+            uint64_t              bytes = 0;
         };
         struct Lane
         {

@@ -12,9 +12,19 @@ wxl_host_target_options(wxl-host-engine64)
 # A console program: the terminal starts it with CREATE_NO_WINDOW, and it can still be run by hand (--version).
 add_executable(wxl-host64 src/Launcher.cpp)
 set_target_properties(wxl-host64 PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded MSVC_RUNTIME_CHECKS "")
-target_compile_options(wxl-host64 PRIVATE /W4 /permissive- /utf-8 /GS- /Od /Brepro)
 target_compile_definitions(wxl-host64 PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_options(wxl-host64 PRIVATE /NODEFAULTLIB /ENTRY:LauncherEntry /SUBSYSTEM:CONSOLE /Brepro /DEBUG:NONE
-                    /INCREMENTAL:NO /MANIFEST:NO)
+if(MSVC)
+    target_compile_options(wxl-host64 PRIVATE /W4 /permissive- /utf-8 /GS- /Od /Brepro)
+    target_link_options(wxl-host64 PRIVATE /NODEFAULTLIB /ENTRY:LauncherEntry /SUBSYSTEM:CONSOLE /Brepro /DEBUG:NONE
+                        /INCREMENTAL:NO /MANIFEST:NO)
+else()
+    # The same with clang and lld: no stack cookie or probe, no runtime call made up by the compiler (memcpy for a
+    # loop), no C runtime nor its startup code, the entry point named, no time stamp, no debug directory.
+    target_compile_options(wxl-host64 PRIVATE -Wall -Wextra -finput-charset=UTF-8 -O0 -fno-stack-protector
+                           -fno-stack-check -mno-stack-arg-probe -ffreestanding -fno-builtin -fno-exceptions
+                           -fno-asynchronous-unwind-tables)
+    target_link_options(wxl-host64 PRIVATE -nostdlib -nostartfiles -Wl,-e,LauncherEntry -Wl,--subsystem,console
+                        -Wl,--no-insert-timestamp -s)
+endif()
 target_link_libraries(wxl-host64 PRIVATE kernel32)
 add_dependencies(wxl-host64 wxl-host-engine64)

@@ -61,7 +61,7 @@ wxl-host/
 │  │                               carte #650) ; composition des textures de personnage, modèles d'interface
 │  ├─ gateway/                     COUCHE 4 : traduit les messages en commandes de systèmes ; capture et rejeu
 │  └─ app/                         COUCHE 5 : racine de composition, main(), arrêt fatal
-├─ terminal/                       l'extension x86 (Win32, SDK WarcraftXL 1.3, C++20)
+├─ terminal/                       l'extension x86 (Win32, SDK WarcraftXL 1.2, C++20)
 │  ├─ wxl.json
 │  └─ src/
 │     ├─ Module.cpp                l'extension : démarre le lien, arrête le jeu s'il tombe
@@ -702,7 +702,7 @@ chacun, sonnette comprise). Petites lectures avec la réponse en ligne (4 à 1 9
 
 ## 6. Le terminal x86
 
-- Extension WarcraftXL ordinaire : `wxl_add_extension` du SDK 1.3, qui refuse tout ce qui n'est pas Win32
+- Extension WarcraftXL ordinaire : `wxl_add_extension` du SDK 1.2, qui refuse tout ce qui n'est pas Win32
   et impose C++20 (**SOURCÉ** : `WarcraftXLExtension.cmake`, lignes 91 et 112). Le protocole est donc écrit
   en C++20 ; le moteur, lui, est en C++23.
 - Construction comme les autres extensions ([[client-build]]) : `-A Win32`,

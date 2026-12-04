@@ -37,7 +37,7 @@ namespace wxl::host::runtime
         m_started = false;
     }
 
-    uint64_t Scheduler::SubmitIo(IoLane lane, std::move_only_function<void()> job, uint64_t bytes)
+    uint64_t Scheduler::SubmitIo(IoLane lane, std::function<void()> job, uint64_t bytes)
     {
         if (m_plan.bulk == 0) lane = IoLane::Latency;  // one lane only (the plan of a slow disk, or forced)
         AcquireSRWLockExclusive(&m_lock);

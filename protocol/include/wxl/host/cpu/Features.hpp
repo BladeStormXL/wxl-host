@@ -57,6 +57,21 @@ namespace wxl::host::cpu
     };
 
     /// Reads the processor once per call (cpuid is slow under a hypervisor: call it at start and keep the result).
+#if WXL_HOST_CPU_X86
+    /// XCR0, the register states the OS saves. Call only when cpuid says OSXSAVE. MSVC's _xgetbv compiles at any
+    /// /arch; clang's needs the xsave feature on the caller, so clang and GCC read it with the instruction itself.
+    inline uint64_t ReadXcr0()
+    {
+#if defined(__GNUC__) || defined(__clang__)
+        uint32_t low = 0, high = 0;
+        __asm__ volatile("xgetbv" : "=a"(low), "=d"(high) : "c"(0u));
+        return (static_cast<uint64_t>(high) << 32) | low;
+#else
+        return _xgetbv(0);
+#endif
+    }
+#endif
+
     inline Features Detect()
     {
         Features f;
@@ -142,7 +157,7 @@ namespace wxl::host::cpu
             f.brand[length] = 0;
         }
 
-        if (f.osxsave) f.xcr0 = _xgetbv(0);
+        if (f.osxsave) f.xcr0 = ReadXcr0();
         f.ymmOs = (f.xcr0 & 0x6) == 0x6;
         f.zmmOs = (f.xcr0 & 0xE6) == 0xE6;
 

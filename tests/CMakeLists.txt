@@ -12,7 +12,7 @@ wxl_host_add_test(wxl-host-kernels-tests-${WXL_HOST_ARCH} SOURCES kernels/Kernel
 target_include_directories(wxl-host-kernels-tests-${WXL_HOST_ARCH} SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/deps/xxHash")
 add_test(NAME wxl-host-kernels-odr-${WXL_HOST_ARCH}
     COMMAND "${CMAKE_COMMAND}" "-DOBJECTS=${PROJECT_BINARY_DIR}/kernels/arch-objects-$<CONFIG>.txt" "-DDUMPBIN=${WXL_HOST_DUMPBIN}"
-            -P "${PROJECT_SOURCE_DIR}/kernels/OdrCheck.cmake")
+            "-DNM=${WXL_HOST_NM}" -P "${PROJECT_SOURCE_DIR}/kernels/OdrCheck.cmake")
 
 wxl_host_add_test(wxl-host-protocol-layout-${WXL_HOST_ARCH} SOURCES protocol/LayoutTest.cpp LINK wxl-host-protocol STANDARD 20)
 wxl_host_add_test(wxl-host-transport-${WXL_HOST_ARCH} SOURCES protocol/TransportTest.cpp LINK wxl-host-protocol wxl-host-dep-doctest STANDARD 20)
@@ -36,6 +36,7 @@ if(WXL_HOST_ARCH STREQUAL "x64")
     add_executable(wxl-host-plugin-tests engine/HostPluginTest.cpp)
     target_link_libraries(wxl-host-plugin-tests PRIVATE wxl-host-terminal-link wxl-host-dep-doctest)
     wxl_host_target_options(wxl-host-plugin-tests STANDARD 20)
+    wxl_host_wide_main(wxl-host-plugin-tests)
     add_dependencies(wxl-host-plugin-tests wxl-host64 wxl-host-sample-plugin64)
     add_test(NAME wxl-host-plugin-tests
         COMMAND wxl-host-plugin-tests --engine "${wxl_host_engine_exe}" --plugin "$<TARGET_FILE:wxl-host-sample-plugin64>")
@@ -54,7 +55,7 @@ endif()
 # The host's side of the shared image, read by an x86 consumer that stands in for Wow.exe. The producer is
 # the x64 tree's (engine/systems/render; build that tree first). The x64 render tests are in engine/systems/render.
 if(NOT WXL_HOST_ARCH STREQUAL "x64")
-    set(WXL_HOST_RENDER_PRODUCER_EXE "${CMAKE_SOURCE_DIR}/build/x64/engine/systems/render/Release/wxl-host-render-producer.exe" CACHE FILEPATH
+    set(WXL_HOST_RENDER_PRODUCER_EXE "${WXL_HOST_X64_BUILD_DIR}/engine/systems/render${wxl_host_x64_config}/wxl-host-render-producer.exe" CACHE FILEPATH
         "wxl-host-render-producer.exe used by the x86 shared-image test")
     add_executable(wxl-host-render-shared-x86 render/SharedImageTest.cpp)
     target_link_libraries(wxl-host-render-shared-x86 PRIVATE wxl-host-dep-doctest d3d11 dxgi)
@@ -68,6 +69,7 @@ wxl_host_add_test(wxl-host-log-text-${WXL_HOST_ARCH} SOURCES protocol/LogTextTes
 # The GX stream observer and capture on fake CGxDevice: x86 only.
 if(WXL_HOST_ARCH STREQUAL "x86")
     wxl_host_add_test(wxl-host-gx-stream-x86 SOURCES terminal/GxStreamTest.cpp LINK wxl-host-terminal-gx wxl-host-dep-doctest STANDARD 20)
+    wxl_host_ms_asm(wxl-host-gx-stream-x86)
     wxl_host_add_test(wxl-host-gx-capture-x86 SOURCES terminal/GxCaptureTest.cpp LINK wxl-host-terminal-gx wxl-host-dep-doctest STANDARD 20)
     # A present's way to the screen accounted on made-up frame statistics.
     wxl_host_add_test(wxl-host-switch-latency-x86 SOURCES terminal/SwitchLatencyTest.cpp LINK wxl-host-terminal-switch wxl-host-dep-doctest STANDARD 20)
@@ -82,5 +84,5 @@ if(WXL_HOST_ARCH STREQUAL "x86")
     wxl_host_target_options(wxl-host-gx-switch-x86 STANDARD 20)
     add_test(NAME wxl-host-gx-switch-x86 COMMAND wxl-host-gx-switch-x86 --engine "${wxl_host_engine_exe}")
     # The native programs the engine runs in the native pass test, those of the x64 tree's build.
-    target_compile_definitions(wxl-host-gx-switch-x86 PRIVATE "WXL_HOST_NATIVE_EXTENSIONS=L\"${CMAKE_SOURCE_DIR}/build/x64/Extensions\"")
+    target_compile_definitions(wxl-host-gx-switch-x86 PRIVATE "WXL_HOST_NATIVE_EXTENSIONS=L\"${WXL_HOST_X64_BUILD_DIR}/Extensions\"")
 endif()

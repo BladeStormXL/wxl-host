@@ -1,6 +1,6 @@
 # The terminal: the WarcraftXL extension (Win32) that starts the x64 engine and talks with it.
-# Built like the other extensions (SDK 1.3, which imposes Win32 and C++20): ARCHITECTURE.md 6.
-find_package(WarcraftXL 1.3 CONFIG REQUIRED)
+# Built like the other extensions (SDK 1.2, which imposes Win32 and C++20): ARCHITECTURE.md 6.
+find_package(WarcraftXL 1.2 CONFIG REQUIRED)
 
 # The GX stream observer's core and the GX capture (split by responsibility in capture/), without the SDK.
 add_library(wxl-host-terminal-gx STATIC src/bridges/gx/GxStream.cpp
@@ -22,6 +22,7 @@ add_library(wxl-host-terminal-gx STATIC src/bridges/gx/GxStream.cpp
 target_include_directories(wxl-host-terminal-gx PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(wxl-host-terminal-gx PUBLIC wxl-host-protocol)
 wxl_host_target_options(wxl-host-terminal-gx STANDARD 20)
+wxl_host_ms_asm(wxl-host-terminal-gx)
 
 # The display device and the engine's session of the Vulkan switch, without the SDK: the extension
 # and its test without Wow.exe (tests/terminal/GxSwitchTest.cpp) share it.
@@ -41,6 +42,10 @@ wxl_add_extension(wxl-host
             src/bridges/gx/SceneTags.cpp
     MANIFEST wxl.json
     LINK wxl-host-terminal-link wxl-host-terminal-gx wxl-host-terminal-switch wxl-host-kernels d3d11 dxgi dwmapi)
-target_compile_options(wxl-host PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus)
+if(MSVC)
+    target_compile_options(wxl-host PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus)
+else()
+    target_compile_options(wxl-host PRIVATE -Wall -Wextra -finput-charset=UTF-8 -fexec-charset=UTF-8 -ffp-contract=off)
+endif()
 target_compile_definitions(wxl-host PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_include_directories(wxl-host PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

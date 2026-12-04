@@ -31,6 +31,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -105,7 +106,7 @@ namespace
         template <class Forward>
         bool Walk(std::string& error, Forward&& forward)
         {
-            std::ifstream in(path, std::ios::binary);
+            std::ifstream in(std::filesystem::path(path), std::ios::binary);
             if (!in) return error = "cannot open " + Narrow(path), false;
             cap::FileHeader header{};
             if (!in.read(reinterpret_cast<char*>(&header), sizeof header)) return error = "file shorter than its header", false;
@@ -501,7 +502,7 @@ TEST_CASE("switch: native passes go from the terminal's capture through the stre
     }
     CHECK_MESSAGE(tinted == image.size(), "first pixel 0x" << std::hex << image.front());
 
-    std::ifstream     in(g_engineLog.empty() ? TempFile(L"wxl-host-gx-switch-test-engine.log") : g_engineLog);
+    std::ifstream     in(std::filesystem::path(g_engineLog.empty() ? TempFile(L"wxl-host-gx-switch-test-engine.log") : g_engineLog));
     const std::string log((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(log.find("native pass wxl-test/dummy received") != std::string::npos);
     CHECK(log.find("native pass wxl-test/dummy skipped: its program is missing") != std::string::npos);

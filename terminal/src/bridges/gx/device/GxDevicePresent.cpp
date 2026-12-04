@@ -91,7 +91,7 @@ namespace wxl::host::terminal::gx::vkdevice::internal
     {
         if (!gxd::HasContext(self)) return;
         Backend& b = B();
-        const auto* const* vtable = *reinterpret_cast<const void* const* const*>(self);
+        void* const* vtable = *reinterpret_cast<void* const* const*>(self);
         reinterpret_cast<void(__fastcall*)(void*, void*)>(vtable[4])(self, nullptr);
         HardwareCursor::Update(self);
         reinterpret_cast<void(__fastcall*)(void*, void*)>(kBaseScenePresent)(self, nullptr);

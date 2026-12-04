@@ -257,7 +257,9 @@ wxl_host_add_hlsl(wxl-host-render-gpu-tests SOURCE ${wxl_host_render_tests}/Tria
 wxl_host_add_test(wxl-host-render-native-shaders-tests SOURCES ${wxl_host_render_tests}/NativeShadersTest.cpp LINK wxl-host-render-native wxl-host-dep-doctest)
 add_dependencies(wxl-host-render-native-shaders-tests wxl-host-native-shaders)
 target_compile_definitions(wxl-host-render-native-shaders-tests PRIVATE "WXL_HOST_NATIVE_TEST_ROOT=\"${WXL_HOST_NATIVE_SHADER_ROOT}\"")
-if(WXL_HOST_SPIRV_VAL)
+# The test starts spirv-val itself: only one its own system runs. A cross build (Windows programs run under wine) finds
+# the build machine's, which the test cannot start; there the files the build made are checked by the spirv-val test.
+if(WXL_HOST_SPIRV_VAL AND NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(wxl-host-render-native-shaders-tests PRIVATE "WXL_HOST_SPIRV_VAL=\"${WXL_HOST_SPIRV_VAL}\"")
 endif()
 
@@ -266,6 +268,7 @@ add_executable(wxl-host-shaderc tools/ShaderCompilerMain.cpp)
 target_link_libraries(wxl-host-shaderc PRIVATE wxl-host-render)
 target_compile_definitions(wxl-host-shaderc PRIVATE "WXL_HOST_SHADERC_INCLUDE=L\"${CMAKE_CURRENT_SOURCE_DIR}/include\"")
 wxl_host_target_options(wxl-host-shaderc)
+wxl_host_wide_main(wxl-host-shaderc)
 
 # CLI tool wxl-host-gx-replay and end-to-end GPU test, capture -> Vulkan replay.
 add_executable(wxl-host-gx-replay tools/GxReplayMain.cpp)
