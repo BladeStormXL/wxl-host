@@ -5,6 +5,7 @@
 
 #include "wxl/host/protocol/PluginOpcodes.hpp"
 #include "wxl/host/terminal/TerminalLink.hpp"
+#include "wxl/host/transport/PluginShare.hpp"
 
 #include <wxl/Host.hpp>
 #include <wxl/wxl.hpp>
@@ -12,6 +13,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <memory>
 #include <string>
 
 static_assert(WXL_HOST_MESSAGE_FIRST == wxl::host::protocol::plugins::kPluginOpcodeMin &&
@@ -95,7 +97,8 @@ namespace wxl::host::terminal::hostbridge
             return s.link->OnPluginMessage(messageId, fn, user) ? 1 : 0;
         }
 
-        int __cdecl ApiLoadPlugin(const char* dllPathUtf8, char* errorOut, uint32_t errorCap)
+        int __cdecl ApiLoadPlugin(const char* dllPathUtf8, const char* settingsUtf8, uint32_t expectedProtocol, char* errorOut,
+                                  uint32_t errorCap)
         {
             State& s = S();
             if (!s.link)
@@ -104,13 +107,50 @@ namespace wxl::host::terminal::hostbridge
                 return 0;
             }
             std::string error;
-            if (s.link->LoadPlugin(dllPathUtf8, error))
+            if (s.link->LoadPlugin(dllPathUtf8, settingsUtf8 ? settingsUtf8 : "", expectedProtocol, error))
             {
                 if (errorOut && errorCap) errorOut[0] = '\0';
                 return 1;
             }
             if (errorOut && errorCap) std::snprintf(errorOut, errorCap, "%s", error.c_str());
             return 0;
+        }
+
+        int __cdecl ApiUpdatePluginSettings(const char* pluginName, const char* settingsUtf8)
+        {
+            State& s = S();
+            if (!s.link || !pluginName) return 0;
+            std::string error;
+            if (s.link->UpdatePluginSettings(pluginName, settingsUtf8 ? settingsUtf8 : "", error)) return 1;
+            wxl::Log::Warn("host bridge: settings update for '{}' not sent: {}", pluginName, error);
+            return 0;
+        }
+
+        int __cdecl ApiOpenSharedChannel(const char* pluginName, const char* channel, uint64_t bytes, WXL_HostSharedChannel* out)
+        {
+            if (!pluginName || !channel || !out || out->structSize < sizeof(WXL_HostSharedChannel)) return 0;
+            auto        shared = std::make_unique<transport::SharedChannel>();
+            std::string error;
+            if (!shared->Open(GetCurrentProcessId(), pluginName, channel, bytes, error))
+            {
+                wxl::Log::Warn("host bridge: shared channel '{}' of '{}' failed: {}", channel, pluginName, error);
+                return 0;
+            }
+            out->created     = shared->Created() ? 1u : 0u;
+            out->bytes       = shared->Bytes();
+            out->base        = shared->Base();
+            out->eventForX64 = shared->EventForX64();
+            out->eventForX86 = shared->EventForX86();
+            out->internal    = shared.release();
+            return 1;
+        }
+
+        void __cdecl ApiCloseSharedChannel(WXL_HostSharedChannel* channel)
+        {
+            if (!channel) return;
+            delete static_cast<transport::SharedChannel*>(channel->internal);
+            *channel            = {};
+            channel->structSize = sizeof(WXL_HostSharedChannel);
         }
 
         const WXL_HostTerminalApi g_table{
@@ -124,6 +164,9 @@ namespace wxl::host::terminal::hostbridge
             &ApiCallCopy,
             &ApiOnMessage,
             &ApiLoadPlugin,
+            &ApiUpdatePluginSettings,
+            &ApiOpenSharedChannel,
+            &ApiCloseSharedChannel,
         };
     }
 

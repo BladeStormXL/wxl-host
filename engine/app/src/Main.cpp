@@ -330,8 +330,9 @@ static int Run(int argc, wchar_t** argv)
 
     const double       tOpen = MillisSinceProcessStart();
     runtime::Scheduler scheduler;
-    // External threads: the request thread, and the switch's when Vulkan is selected (none of it runs otherwise).
-    scheduler.Start(plan, io, 1 + app::RenderHost::ExternalThreads(argc, argv));
+    // External threads: the request thread, the plugins' (dedicated threads and the threads that submit task sets), and the
+    // switch's when Vulkan is selected (none of it runs otherwise).
+    scheduler.Start(plan, io, 1 + gateway::PluginHost::kTaskThreads + app::RenderHost::ExternalThreads(argc, argv));
     const double tScheduler = MillisSinceProcessStart();
     link.SetSpinInputs(plan.spareCores);
     link.OnSpinChange([](transport::SpinLevel from, transport::SpinLevel to, const char* cause) {
@@ -359,17 +360,8 @@ static int Run(int argc, wchar_t** argv)
     // Nothing of it starts unless the terminal selected Vulkan.
     app::RenderHost render(link, scheduler, argc, argv, terminalPid);
 
-    // The client's files: Wow.exe asks, the engine opens the archives and reads. Once the archives are all open, the
-    // chain is published for the native programs and the plugins, and the render side may build in the background.
-    gateway::FilesGateway files(link, scheduler, FileOptions(argc, argv, Arg(argc, argv, L"--log")));
+    // The plugins' host comes before the files gateway: the chain's readiness reaches the plugins through it.
     auto nativeChain = std::make_shared<std::atomic<assets::ClientFiles*>>(nullptr);
-    files.OnChainReady([&render, nativeChain](assets::ClientFiles& chain) {
-        nativeChain->store(&chain, std::memory_order_release);
-        render.OnChainReady(chain);
-    });
-    files.Register();
-    render.Register(nativeChain);
-
     gateway::PluginHostOptions pluginOptions;
     {
         const wchar_t* nativeFolder  = Arg(argc, argv, L"--native-extensions");
@@ -384,14 +376,21 @@ static int Run(int argc, wchar_t** argv)
         pluginOptions.terminalPid   = terminalPid;
         pluginOptions.taskScheduler = &scheduler.Tasks();
         pluginOptions.clientFiles   = nativeChain;
-        for (int i = 1; i + 1 < argc; ++i)
-        {
-            if (argv[i][0] == L'-' && argv[i][1] == L'-' && argv[i + 1][0] != L'-')
-                pluginOptions.commandArgs[Narrow(argv[i])] = Narrow(argv[i + 1]);
-        }
     }
     gateway::PluginHost pluginHost(link, std::move(pluginOptions));
     pluginHost.Register();
+
+    // The client's files: Wow.exe asks, the engine opens the archives and reads. Once the archives are all open, the
+    // chain is published for the native programs and the plugins, and the render side may build in the background.
+    gateway::FilesGateway files(link, scheduler, FileOptions(argc, argv, Arg(argc, argv, L"--log")));
+    files.OnChainReady([&render, &pluginHost, nativeChain](assets::ClientFiles& chain) {
+        nativeChain->store(&chain, std::memory_order_release);
+        render.OnChainReady(chain);
+        pluginHost.NotifyChainReady();
+    });
+    files.Register();
+    render.Register(nativeChain);
+
     for (int i = 1; i + 1 < argc; ++i)
     {
         if (std::wcscmp(argv[i], L"--plugin") == 0)

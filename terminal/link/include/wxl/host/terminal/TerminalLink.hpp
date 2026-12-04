@@ -38,6 +38,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -87,8 +88,17 @@ namespace wxl::host::terminal
         void OnMessage(protocol::MessageId id, MessageHandler handler);
         /// Registers a wait-free callback for x64-to-x86 messages in [kPluginSlotBase..kPluginOpcodeMax].
         bool OnPluginMessage(uint16_t id, PluginMessageFn fn, void* user);
-        /// Synchronously requests the x64 host process to load a companion x64 plugin DLL.
-        bool LoadPlugin(const char* dllPathUtf8, std::string& error, uint32_t timeoutMs = 10000);
+        /// Synchronously requests the x64 host process to load a companion x64 plugin DLL. `settings` is the plugin's
+        /// settings, UTF-8 "key=value" lines, at most protocol::plugins::kMaxPluginSettingsBytes (empty for none): a block
+        /// that fits the call's payload travels in it, a larger one goes ahead in a ring message the load waits for.
+        /// `expectedProtocol` is the protocol version the caller expects of the plugin; a plugin that declares another
+        /// fails the load, with both versions in `error`.
+        bool LoadPlugin(const char* dllPathUtf8, std::string_view settings, uint32_t expectedProtocol, std::string& error,
+                        uint32_t timeoutMs = 10000);
+        /// Replaces all the settings of a loaded plugin, named as it declares itself, by posting a message: the plugin's
+        /// OnSettings runs on the x64 ingest thread. False with the reason when the name or the block is invalid or
+        /// the message could not be posted.
+        bool UpdatePluginSettings(std::string_view pluginName, std::string_view settings, std::string& error);
         /// Called once, by the thread whose WaitReady brought the link up, after the Hello. Set before Launch.
         void OnReady(std::function<void()> handler) { m_onReady = std::move(handler); }
 
