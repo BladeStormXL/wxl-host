@@ -1,0 +1,385 @@
+// ClientFiles: the archives the client asks for, opened by the engine; lookups as Wow.exe's FindFile
+// 0x00424780 makes them (disk table for flags & 3, the chain by priority, deletion markers, explicit
+// archives); and, with WXL_HOST_TEST_DATA, the real chain asked in the client's order and checked against the
+// planned mount (FileSystem), file by file.
+
+#include "TinyMpq.hpp"
+#include "wxl/host/assets/ClientFiles.hpp"
+#include "wxl/host/assets/FileSystem.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+using namespace wxl::host::assets;
+using wxl::host::assets::test::TinyMpq;
+
+namespace {
+
+    struct TempGame {
+        std::filesystem::path root;
+        std::filesystem::path data;
+
+        TempGame() {
+            root = std::filesystem::temp_directory_path() /
+                   ("wxl-host-assets-client-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            data = root / "Data";
+            std::filesystem::create_directories(data / "enUS");
+        }
+        ~TempGame() {
+            std::error_code ignored;
+            std::filesystem::remove_all(root, ignored);
+        }
+    };
+
+    void WriteText(const std::filesystem::path& path, std::string_view text) {
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary).write(text.data(), static_cast<std::streamsize>(text.size()));
+    }
+
+    std::string ReadAll(ClientFiles& files, ArchiveToken archive, std::string_view name, uint32_t flags = 0) {
+        auto opened = files.Open(archive, name, flags);
+        if (!opened) {
+            return "<missing>";
+        }
+        std::string text(static_cast<size_t>(opened.value().size), '\0');
+        auto read = files.Read(opened.value().token, 0, std::as_writable_bytes(std::span(text)));
+        CHECK(files.Close(opened.value().token));
+        return read && read.value() == text.size() ? text : "<short>";
+    }
+
+    void MakeGame(const TempGame& game) {
+        TinyMpq common;
+        common.Add("A.txt", "common a");
+        common.Add("Shared.txt", "common shared");
+        common.Add("Gone.txt", "common gone");
+        common.Add("Interface\\FrameXML\\FrameXML.toc", "## Interface: 30300 (archive)");
+        common.Write(game.data / "common.MPQ");
+
+        TinyMpq locale;
+        locale.Add("Locale.txt", "locale");
+        locale.Write(game.data / "enUS" / "locale-enUS.MPQ");
+        TinyMpq speech;
+        speech.Add("Speech.txt", "speech");
+        speech.Write(game.data / "enUS" / "speech-enUS.MPQ");
+
+        TinyMpq patch;
+        patch.Add("shared.txt", "patch shared");
+        patch.Delete("gone.txt");
+        patch.Write(game.data / "patch.MPQ");
+
+        TinyMpq patch2;
+        patch2.Add("SHARED.TXT", "patch-2 shared");
+        patch2.AddUnlisted("Hidden\\Secret.txt", "secret");
+        patch2.Write(game.data / "patch-2.MPQ");
+
+        WriteText(game.data / "Patch-Mine.MPQ" / "Mine.txt", "folder mine");
+        WriteText(game.data / "Patch-Mine.MPQ" / "A.txt", "folder a");
+
+        // Loose files of the game folder, seen only with flags & 3.
+        WriteText(game.root / "Interface" / "FrameXML" / "FrameXML.toc", "## Interface: 30300 (disk)");
+        WriteText(game.root / "WTF" / "Account" / "ME" / "AddOns.txt", "MyAddOn: enabled");
+        WriteText(game.root / "Data" / "loose.txt", "data loose");
+        WriteText(game.data / "enUS" / "realmlist.wtf", "set realmlist localhost");
+    }
+
+    /// The client's InitializeWowConfig order for this data: patches from 64 up, the highest name last
+    /// (OpenArchives 0x00405DD0 walks the sorted list backwards), then the base archives from 63 down.
+    std::vector<ArchiveToken> AskLikeTheClient(ClientFiles& files) {
+        std::vector<ArchiveToken> tokens;
+        int32_t priority = 64;
+        for (const char* patch : {"Data\\patch.MPQ", "Data\\patch-2.MPQ", "Data\\Patch-Mine.MPQ"}) {
+            auto token = files.OpenArchive(patch, priority++, 0xC00);
+            REQUIRE_MESSAGE(token, patch);
+            tokens.push_back(token.value());
+        }
+        int32_t base = 63 - 16; // common.MPQ is entry 17 of s_archives 0x00AB6168, one below per entry from 63
+        for (const char* archive : {"Data\\common.MPQ", "Data\\common-2.MPQ", "Data\\enUS\\locale-enUS.MPQ", "Data\\enUS\\speech-enUS.MPQ"}) {
+            auto token = files.OpenArchive(archive, base--, 0);
+            if (token) {
+                tokens.push_back(token.value());
+            } else {
+                CHECK(token.error().code == error::kFileNotFound); // common-2 is absent here, as it is optional
+            }
+        }
+        return tokens;
+    }
+
+} // namespace
+
+TEST_CASE("the client's archives open in the engine, and a file resolves as FindFile resolves it") {
+    TempGame game;
+    MakeGame(game);
+    ClientFilesOptions options;
+    options.basePath = game.root;
+    options.locale = "enUS";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+    CHECK(files.OpenArchiveCount() == 0); // opened ahead, but in the chain only on request
+
+    const std::vector<ArchiveToken> tokens = AskLikeTheClient(files);
+    CHECK(files.OpenArchiveCount() == 6);
+    const std::vector<ChainArchive> chain = files.Chain();
+    REQUIRE(chain.size() == 6);
+    CHECK(chain.front().requested == "Data\\Patch-Mine.MPQ");
+    CHECK(chain.front().folder);
+    CHECK(chain.front().prefetched);
+    CHECK(chain.back().requested == "Data\\enUS\\speech-enUS.MPQ");
+
+    // The highest priority wins; a deletion marker hides the file below it; unnamed files are found.
+    CHECK(ReadAll(files, 0, "a.txt") == "folder a");
+    CHECK(ReadAll(files, 0, "Shared.txt") == "patch-2 shared");
+    CHECK(ReadAll(files, 0, "gone.txt") == "<missing>");
+    CHECK_FALSE(files.Exists("gone.txt", 0));
+    CHECK(ReadAll(files, 0, "hidden/secret.txt") == "secret");
+    CHECK(ReadAll(files, 0, "Locale.txt") == "locale");
+
+    // The chain's paths under a folder, in any spelling, as the merged index names them; a deletion marker is not
+    // listed.
+    const std::vector<std::string> listed = files.List("");
+    const auto listedHas = [&](const char* path) { return std::find(listed.begin(), listed.end(), path) != listed.end(); };
+    CHECK(listedHas("a.txt"));
+    CHECK(listedHas("shared.txt"));
+    CHECK_FALSE(listedHas("gone.txt"));
+    CHECK(files.List("NOTHING/HERE/").empty());
+
+    // An explicit archive: that archive only.
+    CHECK(ReadAll(files, tokens[0], "shared.txt") == "patch shared");
+    CHECK(ReadAll(files, tokens[1], "shared.txt") == "patch-2 shared");
+    CHECK(ReadAll(files, tokens[1], "a.txt") == "<missing>");
+    CHECK(ReadAll(files, tokens[3], "Gone.txt") == "common gone");
+
+    // flags & 3: the loose files of the game folder first, then the chain.
+    CHECK(ReadAll(files, 0, "Interface\\FrameXML\\FrameXML.toc") == "## Interface: 30300 (archive)");
+    CHECK(ReadAll(files, 0, "Interface\\FrameXML\\FrameXML.toc", 1) == "## Interface: 30300 (disk)");
+    CHECK(ReadAll(files, 0, "WTF\\Account\\me\\AddOns.txt", 1) == "MyAddOn: enabled");
+    CHECK(ReadAll(files, 0, "WTF\\Account\\me\\AddOns.txt", 0) == "<missing>");
+    CHECK(ReadAll(files, 0, "loose.txt", 1) == "data loose"); // the data folder is scanned on its own
+    CHECK(ReadAll(files, 0, "a.txt", 1) == "folder a");       // not on disk at either root: the chain
+    CHECK(files.Exists("patch", 1));                           // "patch.MPQ" keyed without extension...
+    CHECK_FALSE(files.Open(0, "patch", 1));                    // ...and refused by OpenEx
+
+    // The second data path, set by SetDataPathAlternate after the startup stage, then RebuildHash: its loose files
+    // are keyed from it ("realmlist.wtf" for Data\enUS\realmlist.wtf).
+    CHECK(ReadAll(files, 0, "realmlist.wtf", 1) == "<missing>");
+    files.SetDataPath2("Data\\enUS");
+    CHECK(ReadAll(files, 0, "realmlist.wtf", 1) == "set realmlist localhost");
+
+    // Absolute names go through OldFindFile, which puts the base path in front (SetPaths 0x00402B20 sets it
+    // to the game folder): an absolute name is not found on disk, as in the client. The old lookup itself
+    // finds base path + name.
+    const std::string absolute = (game.root / "WTF" / "Account" / "ME" / "AddOns.txt").string();
+    CHECK(ReadAll(files, 0, absolute) == "<missing>");
+    CHECK(ReadAll(files, 0, "WTF\\Account\\ME\\AddOns.txt", lookup::kOldFindFile) == "MyAddOn: enabled");
+    CHECK(ReadAll(files, 0, "loose.txt", lookup::kOldFindFile) == "data loose"); // base + data path + name
+
+    // SFile::FileExistsInArchives 0x00421FC0 (the loading screens): the chain alone, never the disk.
+    CHECK(files.Exists("a.txt", lookup::kChainOnly));
+    CHECK(files.Exists("hidden\\secret.txt", lookup::kChainOnly));
+    CHECK_FALSE(files.Exists("gone.txt", lookup::kChainOnly));
+    CHECK_FALSE(files.Exists("WTF\\Account\\ME\\AddOns.txt", lookup::kChainOnly | 1));
+    CHECK_FALSE(files.Exists(absolute, lookup::kChainOnly));
+
+    // A range, and a read past the end.
+    auto opened = files.Open(0, "Shared.txt", 0);
+    REQUIRE(opened);
+    char part[5] = {};
+    auto read = files.Read(opened.value().token, 8, std::as_writable_bytes(std::span(part, 5)));
+    REQUIRE(read);
+    CHECK(read.value() == 5);
+    CHECK(std::string(part, 5) == "share");
+    auto tail = files.Read(opened.value().token, 12, std::as_writable_bytes(std::span(part, 5)));
+    REQUIRE(tail);
+    CHECK(tail.value() == 2);
+    CHECK(files.Close(opened.value().token));
+    CHECK_FALSE(files.Close(opened.value().token));
+    CHECK_FALSE(files.Read(opened.value().token, 0, std::as_writable_bytes(std::span(part, 5))));
+
+    // Closing an archive takes it out of the chain; the next lookup sees the one below.
+    REQUIRE(files.CloseArchive(tokens[2]));
+    CHECK(ReadAll(files, 0, "a.txt") == "common a");
+    CHECK(files.OpenArchiveCount() == 5);
+
+    // An archive that is not there fails as the client's open fails.
+    auto missing = files.OpenArchive("Data\\patch-9.MPQ", 70, 0);
+    REQUIRE_FALSE(missing);
+    CHECK(missing.error().code == error::kFileNotFound);
+}
+
+TEST_CASE("a name not found is diagnosed: Storm's own lookup replayed, and the other forms of the name") {
+    TempGame game;
+    MakeGame(game);
+    WriteText(game.data / "Patch-Mine.MPQ" / "World" / "Tex.blp", "folder texture");
+    WriteText(game.data / "Patch-Mine.MPQ" / "World" / "Model.m2", "folder model");
+    WriteText(game.data / "Patch-Mine.MPQ" / "World" / "Deep" / "Only.blp", "deep");
+    ClientFilesOptions options;
+    options.basePath = game.root;
+    options.locale = "enUS";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+    AskLikeTheClient(files);
+
+    // Found: nothing to say but that.
+    MissingDiagnosis found = files.Diagnose("world\\tex.blp", 0);
+    CHECK(found.foundNow);
+    CHECK(found.stormFound);
+    CHECK(found.stormSource == "Data\\Patch-Mine.MPQ");
+
+    // A deletion marker ends Storm's lookup as it ends the engine's.
+    MissingDiagnosis gone = files.Diagnose("Gone.txt", 0);
+    CHECK_FALSE(gone.foundNow);
+    CHECK_FALSE(gone.stormFound);
+    CHECK(gone.stormDeleted);
+    CHECK(gone.stormSource == "Data\\patch.MPQ");
+
+    // An unnamed file of an archive: Storm finds it by its hash, so does the engine.
+    CHECK(files.Diagnose("Hidden/Secret.txt", 0).stormFound);
+    CHECK(files.Diagnose("Hidden/Secret.txt", 0).foundNow);
+
+    // What Windows makes of a name in a patch folder: a trailing dot is dropped, a doubled separator is one, "." is
+    // nothing. Storm probes the disk there and finds the file; the engine's index does not. A known difference, left
+    // as it is until the game asks such a name: the journal then shows it first, as "a-engine".
+    for (const char* odd : {"World\\Tex.blp.", "World\\\\Tex.blp", "World\\.\\Tex.blp"}) {
+        const MissingDiagnosis d = files.Diagnose(odd, 0);
+        CHECK_MESSAGE(d.stormFound, odd);
+        CHECK_FALSE_MESSAGE(d.foundNow, odd);
+        CHECK_MESSAGE(d.variant == "trimmed: world\\tex.blp", odd);
+    }
+
+    // Absent everywhere, with another form: the companion of a file that exists, another extension, the same file
+    // name elsewhere.
+    MissingDiagnosis specular = files.Diagnose("World\\Tex_s.blp", 0);
+    CHECK_FALSE(specular.stormFound);
+    CHECK(specular.variantKind == "companion");
+    CHECK(specular.variant == "companion of: world\\tex.blp");
+    CHECK(files.Diagnose("World\\Model0001-00.anim", 0).variant == "companion of: world\\model.m2");
+    CHECK(files.Diagnose("World\\Model00.skin", 0).variant == "companion of: world\\model.m2");
+    CHECK(files.Diagnose("World\\Model.mdx", 0).variant == "extension: world\\model.m2");
+    CHECK(files.Diagnose("Data\\World\\Model.m2", 0).variant == "prefix: world\\model.m2");
+    CHECK(files.Diagnose("Elsewhere\\Only.blp", 0).variant == "same file name at: world\\deep\\only.blp");
+    CHECK(files.Diagnose("Elsewhere\\Only.blp", 0).variantKind == "elsewhere");
+    MissingDiagnosis absent = files.Diagnose("Nowhere\\Nothing.blp", 0);
+    CHECK_FALSE(absent.stormFound);
+    CHECK_FALSE(absent.foundNow);
+    CHECK(absent.variant.empty());
+}
+
+namespace {
+
+    std::string TestData() {
+        char* value = nullptr;
+        size_t length = 0;
+        if (_dupenv_s(&value, &length, "WXL_HOST_TEST_DATA") != 0 || value == nullptr) {
+            return {};
+        }
+        std::string text(value);
+        std::free(value);
+        return text.substr(0, text.find(';'));
+    }
+
+} // namespace
+
+TEST_CASE("the real chain, asked in the client's order, resolves every path as the planned mount does") {
+    const std::string folder = TestData();
+    if (folder.empty()) {
+        MESSAGE("WXL_HOST_TEST_DATA is not set: skipped");
+        return;
+    }
+    const std::filesystem::path data(std::u8string(folder.begin(), folder.end()));
+    std::vector<std::string> lines;
+    wxl::host::assets::core::Logger log(
+        [](void* user, wxl::host::assets::core::LogLevel, std::string_view line) {
+            static_cast<std::vector<std::string>*>(user)->emplace_back(line);
+        },
+        &lines);
+
+    MountOptions mountOptions;
+    mountOptions.dataFolder = data;
+    mountOptions.locale = "frFR";
+    auto mounted = FileSystem::Mount(mountOptions, 0, log);
+    REQUIRE(mounted);
+    const FileSystem& planned = *mounted.value();
+
+    ClientFilesOptions options;
+    options.basePath = data.parent_path();
+    options.locale = planned.Locale();
+    auto started = ClientFiles::Start(options, log);
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    // The client asks: patches from 64 up in reverse sorted order, base archives from 63 down. The plan is
+    // highest first, so the patches are asked from its last patch to its first.
+    std::vector<const SourceInfo*> patches;
+    std::vector<const SourceInfo*> bases;
+    for (const SourceInfo& source : planned.Sources()) {
+        (source.tier == SourceTier::Base ? bases : patches).push_back(&source);
+    }
+    int32_t priority = 64;
+    for (auto it = patches.rbegin(); it != patches.rend(); ++it) {
+        auto token = files.OpenArchive("Data\\" + (*it)->relativePath, priority++, 0xC00);
+        REQUIRE_MESSAGE(token, (*it)->relativePath);
+    }
+    int32_t base = 49;
+    for (const SourceInfo* source : bases) {
+        auto token = files.OpenArchive("Data\\" + source->relativePath, base--, 0);
+        REQUIRE_MESSAGE(token, source->relativePath);
+    }
+    const auto chainStarted = std::chrono::steady_clock::now();
+    const std::vector<ChainArchive> chain = files.Chain();
+    MESSAGE("first lookup after the requests: ",
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - chainStarted).count(), " ms");
+    for (const std::string& line : lines) {
+        MESSAGE(line);
+    }
+    REQUIRE(chain.size() == planned.Sources().size());
+    size_t prefetched = 0;
+    for (size_t i = 0; i < chain.size(); ++i) {
+        CAPTURE(i);
+        CHECK(chain[i].requested == "Data\\" + planned.Sources()[i].relativePath);
+        prefetched += chain[i].prefetched ? 1 : 0;
+    }
+    CHECK(prefetched == chain.size());
+
+    // Every visible path: found by both, of the same size; one in 211 read and compared byte for byte.
+    size_t paths = 0;
+    size_t sizeDifferent = 0;
+    size_t compared = 0;
+    size_t bytesDifferent = 0;
+    std::vector<std::byte> mine;
+    planned.Enumerate("*", [&](std::string_view path, const FileInfo& info) {
+        ++paths;
+        auto opened = files.Open(0, path, 0);
+        if (!opened || opened.value().size != info.size) {
+            ++sizeDifferent;
+            if (opened) {
+                CHECK(files.Close(opened.value().token));
+            }
+            return;
+        }
+        if (paths % 211 == 0) {
+            ++compared;
+            auto theirs = planned.Read(path);
+            mine.resize(static_cast<size_t>(info.size));
+            auto read = files.Read(opened.value().token, 0, mine);
+            bytesDifferent += (theirs && read && read.value() == mine.size() &&
+                               std::memcmp(theirs.value().data(), mine.data(), mine.size()) == 0)
+                                  ? 0
+                                  : 1;
+        }
+        CHECK(files.Close(opened.value().token));
+    });
+    MESSAGE(paths, " paths, ", sizeDifferent, " not found or of another size; ", compared, " read, ", bytesDifferent, " different");
+    CHECK(paths == planned.FileCount());
+    CHECK(sizeDifferent == 0);
+    CHECK(bytesDifferent == 0);
+    CHECK(files.OpenFileCount() == 0);
+}

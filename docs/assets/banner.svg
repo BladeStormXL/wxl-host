@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="wxl-host: A 64-bit companion engine for the 3.3.5a client.">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8dfa0"/>
+      <stop offset="55%" stop-color="#e6b562"/>
+      <stop offset="100%" stop-color="#d49a45"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#c9ccd1"/>
+      <stop offset="70%" stop-color="#8d929a"/>
+      <stop offset="100%" stop-color="#e4e6ea"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0%" stop-color="#0d0d0d"/>
+      <stop offset="100%" stop-color="#050505"/>
+    </radialGradient>
+    <linearGradient id="accentLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d49a45" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#e6b562" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#d49a45" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-40%" width="125%" height="190%">
+      <feDropShadow dx="2" dy="2" stdDeviation="7" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+    <clipPath id="card">
+      <rect width="1200" height="300" rx="16"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1200" height="300" fill="url(#bg)"/>
+    <rect x="0.75" y="0.75" width="1198.5" height="298.5" rx="15.25" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1.5"/>
+
+    <g filter="url(#shadow)">
+      <!-- WarcraftXL layered diamond mark -->
+      <path d="M352 162 l42 -21 l42 21 l-42 21 z" fill="url(#silver)" opacity="0.38"/>
+      <path d="M352 143 l42 -21 l42 21 l-42 21 z" fill="url(#silver)" opacity="0.68"/>
+      <path d="M352 124 l42 -21 l42 21 l-42 21 z" fill="url(#silver)" opacity="1"/>
+
+      <!-- Title: wxl-host -->
+      <text x="462" y="160" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="76" font-weight="800" letter-spacing="-1.5">
+        <tspan fill="url(#gold)">wxl-</tspan><tspan fill="#ffffff">host</tspan>
+      </text>
+    </g>
+
+    <rect x="280" y="182" width="640" height="1" fill="url(#accentLine)"/>
+
+    <!-- Subtitle -->
+    <text x="600" y="218" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" fill="#c9ccd1" letter-spacing="0.4">
+      A 64-bit companion engine for the 3.3.5a client.
+    </text>
+  </g>
+</svg>

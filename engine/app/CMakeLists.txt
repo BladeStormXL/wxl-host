@@ -1,0 +1,20 @@
+# Layer 5: the composition root and main(). The only place that knows every module.
+#
+# The engine is a DLL (wxl-host-engine64.dll) run by a launcher that never changes
+# (wxl-host64.exe, Launcher.cpp). Windows' antivirus holds the start of an exe it does not know yet (0.4 to
+# 10 s, measured), not a DLL loaded by a known one: with the engine in the DLL, a new build costs no such hold.
+add_library(wxl-host-engine64 SHARED src/Main.cpp src/Bench.cpp src/GameShaders.cpp)
+target_link_libraries(wxl-host-engine64 PRIVATE wxl-host-foundation wxl-host-runtime wxl-host-link wxl-host-gateway wxl-host-render wxl-host-assets wxl-host-kernels dbghelp)
+wxl_host_target_options(wxl-host-engine64)
+
+# The launcher: no C runtime, no debug directory, no time stamp (/Brepro), so the same source gives the same bytes,
+# build after build; only its own source or the linker changing it makes it a new exe for the antivirus.
+# A console program: the terminal starts it with CREATE_NO_WINDOW, and it can still be run by hand (--version).
+add_executable(wxl-host64 src/Launcher.cpp)
+set_target_properties(wxl-host64 PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded MSVC_RUNTIME_CHECKS "")
+target_compile_options(wxl-host64 PRIVATE /W4 /permissive- /utf-8 /GS- /Od /Brepro)
+target_compile_definitions(wxl-host64 PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_options(wxl-host64 PRIVATE /NODEFAULTLIB /ENTRY:LauncherEntry /SUBSYSTEM:CONSOLE /Brepro /DEBUG:NONE
+                    /INCREMENTAL:NO /MANIFEST:NO)
+target_link_libraries(wxl-host64 PRIVATE kernel32)
+add_dependencies(wxl-host64 wxl-host-engine64)

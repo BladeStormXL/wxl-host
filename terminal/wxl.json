@@ -1,0 +1,79 @@
+{
+  "manifest": 1,
+  "permissions": {
+    "low_level": true
+  },
+  "extension": {
+    "id": "wxl-host",
+    "version": "0.1.0",
+    "abi": "1.3",
+    "entry": "wxl-host.dll",
+    "load": "startup",
+    "hooks": [
+      {
+        "target": "SFile::OpenEx"
+      },
+      {
+        "target": "SFileGetFileSize"
+      },
+      {
+        "target": "SFileReadFile"
+      },
+      {
+        "target": "SFile::SetFilePointer"
+      },
+      {
+        "target": "SFileCloseFile"
+      },
+      {
+        "target": "SFile::FileExists"
+      },
+      {
+        "target": "SFile::FileExistsEx"
+      },
+      {
+        "target": "SFile::FileIsLocal"
+      },
+      {
+        "target": "SFile::FileGetIsLocalAmount"
+      },
+      {
+        "target": "SFile::OpenArchive"
+      },
+      {
+        "target": "SFileOpenArchive"
+      },
+      {
+        "target": "SFile::OpenPathAsArchive"
+      },
+      {
+        "target": "SFile::CloseArchive"
+      },
+      {
+        "target": "SFileCloseArchive"
+      },
+      {
+        "target": "SFileLoadFileEx"
+      },
+      {
+        "target": "Blizzard::Mopaq::SFileOpenArchive"
+      },
+      {
+        "target": "OpenArchives"
+      },
+      {
+        "target": "CreateGxDevice"
+      },
+      {
+        "target": "CGWorldFrame::RenderWorld"
+      },
+      {
+        "target": "CGxDeviceD3d::IReleaseD3dResources"
+      },
+      {
+        "target": "CGxDeviceD3d::Draw"
+      }
+    ]
+  },
+  "license": "LicenseRef-Proprietary"
+}
