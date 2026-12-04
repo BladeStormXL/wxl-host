@@ -5,7 +5,7 @@ target_compile_features(wxl-host-protocol INTERFACE cxx_std_20)
 target_link_libraries(wxl-host-protocol INTERFACE advapi32)
 
 # The generator (LuaJIT). The generated header is committed: the target rewrites it, the test checks it is current.
-find_program(WXL_HOST_LUAJIT NAMES luajit HINTS "E:/World of Warcraft/Tools/lua/bin")
+find_program(WXL_HOST_LUAJIT NAMES luajit)
 set(wxl_host_schema "${CMAKE_CURRENT_SOURCE_DIR}/schema/protocol.lua")
 set(wxl_host_generator "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_protocol.lua")
 set(wxl_host_generated "${CMAKE_CURRENT_SOURCE_DIR}/include/wxl/host/protocol/Protocol.gen.hpp")

@@ -80,7 +80,7 @@ TEST_CASE("the value Windows keeps for Wow.exe is read") {
 TEST_CASE("the rule: the setting, then Windows' preference for Wow.exe, then the discrete GPU") {
     const std::vector<rhi::AdapterInfo> desktop = Desktop();
     GpuChoiceInput input;
-    input.exePath = L"C:\\Games\\World of Warcraft 3.3.5a\\Wow.exe";
+    input.exePath = L"X:\\Client\\Wow.exe";
     input.dxgi = DesktopDxgi();
 
     SUBCASE("a desktop with an iGPU and a discrete GPU: Windows names the RTX 3060") {
@@ -139,7 +139,7 @@ TEST_CASE("the rule: the setting, then Windows' preference for Wow.exe, then the
 TEST_CASE("a laptop with an integrated GPU, guessed: a Vega 8 alone, or with a discrete GPU") {
     // GUESSED: the GPUs of this laptop are not known (ARCHITECTURE.md 4); this is what the rule would do.
     GpuChoiceInput input;
-    input.exePath = L"C:\\Games\\World of Warcraft 3.3.5a\\Wow.exe";
+    input.exePath = L"X:\\Client\\Wow.exe";
     const std::vector<rhi::AdapterInfo> vega = { Gpu(0, "AMD Radeon(TM) Graphics", VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, 0x1002, 0x1638, 0x1111, 512) };
     CHECK(ChooseGpu(vega, input).adapter == 0);
     const std::vector<rhi::AdapterInfo> hybrid = { vega[0], Gpu(1, "NVIDIA GeForce RTX 3070 Laptop GPU", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 0x10de,

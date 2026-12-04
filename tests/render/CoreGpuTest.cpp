@@ -29,11 +29,11 @@
 using namespace wxl::host::render;
 
 namespace {
-    /// The game's exe, whose Windows preference the probe reads; WXL_HOST_TEST_WOW_EXE overrides it.
+    /// The game's exe, whose Windows preference the probe reads (WXL_HOST_TEST_WOW_EXE); empty without it: no preference.
     std::wstring WowExe() {
         wchar_t path[MAX_PATH];
         const DWORD n = GetEnvironmentVariableW(L"WXL_HOST_TEST_WOW_EXE", path, MAX_PATH);
-        return n && n < MAX_PATH ? std::wstring(path, n) : std::wstring(L"C:\\Games\\World of Warcraft 3.3.5a\\Wow.exe");
+        return n && n < MAX_PATH ? std::wstring(path, n) : std::wstring();
     }
 
     uint32_t Pixel(const uint8_t* bytes, uint32_t width, uint32_t x, uint32_t y) {

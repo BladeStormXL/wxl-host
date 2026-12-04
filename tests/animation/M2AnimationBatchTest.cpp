@@ -169,14 +169,13 @@ TEST_CASE("M2AnimationSystem: Distance-based Animation LOD throttling (rate 1 / 
 }
 
 TEST_CASE("M2AnimationSystem: Real-asset smoke test on loose .m2 / .skel if present") {
-    const char* envGame = std::getenv("WXL_TEST_GAME");
-    if (!envGame || !envGame[0]) envGame = std::getenv("WXL_HOST_TEST_GAME");
+    const char* envGame = std::getenv("WXL_HOST_TEST_GAME");
     const std::filesystem::path dataRoot =
         (envGame && envGame[0]) ? (std::filesystem::path(envGame) / "Data")
-                                : std::filesystem::path("C:\\Games\\World of Warcraft 3.3.5a\\Data");
+                                : std::filesystem::path();
     std::error_code             ec;
     if (!std::filesystem::exists(dataRoot, ec)) {
-        MESSAGE("Skipping real-asset animation smoke test (set WXL_TEST_GAME to run)");
+        MESSAGE("Skipping real-asset animation smoke test (set WXL_HOST_TEST_GAME to run)");
         return;
     }
 

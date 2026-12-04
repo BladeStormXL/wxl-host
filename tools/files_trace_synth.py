@@ -10,7 +10,7 @@ of 4 MiB, a shorter one through a 256 KiB window. Estimated: the shares (60 % re
 the window only), the order (the reading thread follows the main thread's opens), the files (real files of the
 folders given, sizes from the directory listing).
 
-    python -I files_trace_synth.py --game "C:\\Games\\World of Warcraft 3.3.5a" --folders Patch-Deploy-item-4.MPQ,...
+    python -I files_trace_synth.py --game <game> --folders Patch-Deploy-item-4.MPQ,...
         --opens 9632 --skip 0 --out trace.bin
 """
 

@@ -353,7 +353,7 @@ set(WXL_HOST_MODERN_ADT_DIR "" CACHE PATH "A wxl-modern-adt checkout, for the co
 if(NOT WXL_HOST_MODERN_ADT_DIR AND EXISTS "${PROJECT_SOURCE_DIR}/../wxl-modern-adt/shaders/native")
     set(WXL_HOST_MODERN_ADT_DIR "${PROJECT_SOURCE_DIR}/../wxl-modern-adt")
 endif()
-set(WXL_HOST_GRADE_BLP "E:/World of Warcraft/Workspaces/_references/clients/Environments/12.1.7/colorgrading/colorgrading_8riv_stormsongday.blp"
+set(WXL_HOST_GRADE_BLP ""
     CACHE FILEPATH "A retail colour grading table (BLP2 strip) the colour grading test also grades with")
 if(WXL_HOST_MODERN_ADT_DIR AND EXISTS "${WXL_HOST_MODERN_ADT_DIR}/shaders/native/grade.hlsl")
     set(wxl_host_grade_root "${CMAKE_BINARY_DIR}/native-tests")

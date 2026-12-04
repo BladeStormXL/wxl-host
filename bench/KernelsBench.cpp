@@ -208,7 +208,9 @@ int main(int argc, char** argv)
 
 #if WXL_HOST_KERNELS_BENCH_GPU
     render::ProbeOptions options;
-    options.exePath = L"C:\\Games\\World of Warcraft 3.3.5a\\Wow.exe";
+    wchar_t exe[MAX_PATH];
+    const DWORD exeChars = GetEnvironmentVariableW(L"WXL_HOST_TEST_WOW_EXE", exe, MAX_PATH);
+    if (exeChars && exeChars < MAX_PATH) options.exePath.assign(exe, exeChars); // the GPU Windows prefers for it, else none
     const render::Logger quiet;
     auto                 context = render::Context::Create(options, quiet);
     render::rhi::Buffer  staging;

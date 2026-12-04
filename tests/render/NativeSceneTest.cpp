@@ -1,7 +1,7 @@
 // What the native passes of wxl.gxnative version 3 know of the scene, run by the engine's replay and read back through the
 // test's own program (tests/render/native-scene/stest_show.hlsl: one exact 32-bit word per pixel).
-//   - The world's linear depth and its Hi-Z on a real capture of the game (WXL_HOST_SCENE_CAPTURE, by default
-//     Logs\captures\20261120-112225 of the test client): its frame block made from the capture's own STAT (the world's
+//   - The world's linear depth and its Hi-Z on a real capture of the game (WXL_HOST_SCENE_CAPTURE, a
+//     frame-000.gxcap of the game's Logs\captures; skipped without it): its frame block made from the capture's own STAT (the world's
 //     view, projection and viewport at its first draw: 0..0.94), the linear depth against the CPU's from the raw depth
 //     (< 0.1 %), every Hi-Z level against the min and max of the level before (exact), the frame block's words, and the
 //     costs at 1920 x 1080.
@@ -274,7 +274,7 @@ namespace {
 
     fs::path GameCapture() {
         const char* env = std::getenv("WXL_HOST_SCENE_CAPTURE");
-        return env ? fs::path(env) : fs::path("C:/Games/World of Warcraft 3.3.5a/Logs/captures/20261120-112225/frame-000.gxcap");
+        return env ? fs::path(env) : fs::path();
     }
 }
 

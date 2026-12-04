@@ -16,8 +16,8 @@ Example of a finding: a vertex program dx9 0xef31ef6fbc24767c (2416 bytes), an M
 address 0 (its first device-address read is the register file at Dx9Push::vertexRegisters + 496: that address was read
 as [0, 4 KiB); why it was 0 on the GPU is not proven).
 
-    python -I device_fault.py <device-fault-*.bin> --pack "C:\\Games\\World of Warcraft 3.3.5a\\Cache\\VulkanShaders\\dx9-v4.pack"
-        [--programs <device-fault-*-programs.tsv>] [--spv "C:\\Games\\World of Warcraft 3.3.5a\\Extensions\\**\\*.spv"]
+    python -I device_fault.py <device-fault-*.bin> --pack "<game>\\Cache\\VulkanShaders\\dx9-v4.pack"
+        [--programs <device-fault-*-programs.tsv>] [--spv "<game>\\Extensions\\**\\*.spv"]
         [--json out.json] [--dump-dir dir] [--aftermath path\\GFSDK_Aftermath_Lib.x64.dll]
 """
 
