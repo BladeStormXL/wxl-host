@@ -5,7 +5,7 @@
 find_package(WarcraftXL 1.2 CONFIG REQUIRED)
 
 wxl_add_extension(wxl-host
-    SOURCES src/Module.cpp src/bridges/FilesBridge.cpp src/bridges/HostBridge.cpp
+    SOURCES src/Module.cpp src/bridges/FilesBridge.cpp src/bridges/FilesBridgeCalls.cpp src/bridges/HostBridge.cpp
     MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/wxl.json"
     LINK wxl-host-terminal-link wxl-host-multi-settings wxl-host-kernels)
 if(MSVC)

@@ -1,6 +1,6 @@
 // The journal of the names the client did not find (FilesGateway::MissingJournal):
 // Logs\wxl-host.missing.tsv, each name with its count, its callers and what it is. A private part of
-// FilesGateway.cpp.
+// FilesGateway.cpp and FilesCalls.cpp.
 
 #pragma once
 

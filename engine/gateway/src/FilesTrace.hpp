@@ -1,5 +1,5 @@
 // The trace of the file calls (FilesGateway::Trace, protocol/FileTrace.hpp), for the replay bench (bench/FilesReplay):
-// a private part of FilesGateway.cpp.
+// a private part of FilesGateway.cpp and FilesCalls.cpp.
 
 #pragma once
 

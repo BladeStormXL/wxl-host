@@ -17,7 +17,8 @@ add_test(NAME wxl-host-kernels-odr-${WXL_HOST_ARCH}
 wxl_host_add_test(wxl-host-protocol-layout-${WXL_HOST_ARCH} SOURCES protocol/LayoutTest.cpp LINK wxl-host-protocol STANDARD 20)
 wxl_host_add_test(wxl-host-transport-${WXL_HOST_ARCH} SOURCES protocol/TransportTest.cpp LINK wxl-host-protocol wxl-host-dep-doctest STANDARD 20)
 # The native pass chunk (NativePass.hpp) and StreamControl v5, in both architectures.
-wxl_host_add_test(wxl-host-native-pass-${WXL_HOST_ARCH} SOURCES protocol/NativePassTest.cpp LINK wxl-host-protocol wxl-host-dep-doctest STANDARD 20)
+wxl_host_add_test(wxl-host-native-pass-${WXL_HOST_ARCH} SOURCES protocol/NativePassTest.cpp
+    protocol/NativeComputePassTest.cpp protocol/NativeFrameChunksTest.cpp LINK wxl-host-protocol wxl-host-dep-doctest STANDARD 20)
 
 # The real engine, started by the real terminal link: handshake, calls, messages, the engine's death, no orphan.
 add_executable(wxl-host-link-${WXL_HOST_ARCH} terminal/LinkTest.cpp)
