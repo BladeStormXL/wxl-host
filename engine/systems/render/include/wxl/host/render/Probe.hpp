@@ -1,11 +1,11 @@
 // The renderer's start: the Vulkan loader, the floor checked on every GPU, the GPU chosen (GpuChoice.hpp), and the
-// line that says it all (docs/vulkan-design.md 6 and 8):
+// line that says it all (wxl_docs: host/vulkan-design/hardware.md and host/vulkan-design/stages.md#stage-table):
 //   host: render gpu <name> (<type>, <vendor:device>, luid <luid>, driver <driver>), Vulkan <api>, floor 1.3 ok,
 //         chosen by <rule>: <why>; variants: …; <n> GPU(s), <m> meet the floor; probe <ms> ms (…), cpu <ms> ms
 //
 // Probe() runs it once and lets Vulkan go (nothing in the game asks the host to render yet); Context keeps
 // the device for what draws (currently the tests). Below the floor there is no fallback: the reason names
-// what is missing, for the fatal path of the game (design 6.4).
+// what is missing, for the fatal path of the game (wxl_docs: host/vulkan-design/hardware.md#below-the-floor).
 //
 // Implicit layers (overlays, capture tools: Steam, Nsight, Mirillis) are turned off for the
 // process (VK_LOADER_LAYERS_DISABLE=~implicit~, loader 1.3.234 and later) unless asked: the host draws off screen,

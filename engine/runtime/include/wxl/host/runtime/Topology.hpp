@@ -1,6 +1,7 @@
-// What the engine detects of the machine at start, and the thread plan it derives (ARCHITECTURE.md 4.1, 4.2,
-// 4.5). Nothing is tuned for one machine: every number comes from the detected topology and power state, and
-// every derived value has a setting that forces it (0 = automatic).
+// What the engine detects of the machine at start, and the thread plan it derives
+// (wxl_docs: host/architecture/threading.md#what-is-detected-at-startup, host/architecture/threading.md#engine-threads,
+// host/architecture/adaptive-spin.md). Nothing is tuned for one machine: every number comes from the detected
+// topology and power state, and every derived value has a setting that forces it (0 = automatic).
 
 #pragma once
 
@@ -34,7 +35,7 @@ namespace wxl::host::runtime
     };
     Power DetectPower();
 
-    /// The thread rule of ARCHITECTURE.md 4.2. P, E, t as in Topology; R = client reserve.
+    /// The thread rule (wxl_docs: host/architecture/threading.md#the-rule). P, E, t as in Topology; R = client reserve.
     struct ThreadPlan
     {
         uint32_t reserve    = 0;  ///< R: P cores left to the client's main thread, the D3D9 driver and the system
@@ -50,12 +51,12 @@ namespace wxl::host::runtime
         uint32_t workers = 0, background = 0, reserve = 0;  ///< 0 = automatic (settings WorkerThreads...)
     };
 
-    /// Assumed constants (ARCHITECTURE.md 9.2, point 1): R = 2 when P >= 6 else 1; spin threshold 4 spare cores;
-    /// at least 2 workers; B halved on battery.
+    /// Assumed constants (wxl_docs: host/architecture/design-decisions.md#default-constants-that-are-guessed):
+    /// R = 2 when P >= 6 else 1; spin threshold 4 spare cores; at least 2 workers; B halved on battery.
     ThreadPlan PlanThreads(const Topology& topology, const Power& power, const PlanOverrides& overrides = {});
 
-    /// The spin level of ARCHITECTURE.md 4.5: full on mains with 4 spare cores and the client active; short
-    /// with 1 to 3 spare cores or on battery; none with the battery saver, no spare core, or the client idle
-    /// (no frame for 100 ms, background, loading).
+    /// The spin level (wxl_docs: host/architecture/adaptive-spin.md): full on mains with 4 spare cores and the
+    /// client active; short with 1 to 3 spare cores or on battery; none with the battery saver, no spare core, or
+    /// the client idle (no frame for 100 ms, background, loading).
     transport::SpinLevel ChooseSpinLevel(const ThreadPlan& plan, const Power& power, bool clientActive);
 }

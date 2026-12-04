@@ -42,8 +42,9 @@ namespace wxl::host::assets {
         uint32_t slot = 0;
         if (!freeFiles.empty()) {
             slot = freeFiles.front();
-            freeFiles.erase(freeFiles.begin()); // GUESSED: oldest freed first, as the engine's handles (ARCHITECTURE.md 3.2)
-            // 12 bits of generation above 20 bits of slot (ARCHITECTURE.md 3.2), never 0.
+            freeFiles.erase(freeFiles.begin()); // GUESSED: oldest freed first, as the engine's handles
+            // (wxl_docs: host/architecture/design-patterns.md#handles-instead-of-pointers)
+            // 12 bits of generation above 20 bits of slot (same page), never 0.
             file.generation = static_cast<uint16_t>(files[slot].generation % 4095 + 1);
             files[slot] = std::move(file);
         } else {

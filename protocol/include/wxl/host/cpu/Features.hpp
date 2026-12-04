@@ -174,7 +174,7 @@ namespace wxl::host::cpu
         return f;
     }
 
-    /// The floor the engine x64 asks for at start (ARCHITECTURE.md 4.6): SSE4.2, POPCNT and CMPXCHG16B.
+    /// The floor the engine x64 asks for at start (wxl_docs: host/architecture/instruction-sets.md#baseline-and-floor): SSE4.2, POPCNT and CMPXCHG16B.
     inline bool MeetsEngineFloor(const Features& f)
     {
         return f.sse42 && f.popcnt && f.cx16;

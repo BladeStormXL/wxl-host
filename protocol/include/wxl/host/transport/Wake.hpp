@@ -13,7 +13,7 @@
 //
 // The spin budget is a time, not a number of PAUSE instructions: PAUSE lasts about 10 cycles on older Intel
 // cores and up to 140 on Skylake and later (Intel optimization reference manual, "Pause latency in Skylake
-// microarchitecture"), so a count would mean different waits on different machines. ARCHITECTURE.md 4.5.
+// microarchitecture"), so a count would mean different waits on different machines. wxl_docs: host/architecture/adaptive-spin.md.
 
 #pragma once
 

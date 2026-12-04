@@ -1,4 +1,4 @@
-// The engine's end of the link with the terminal (ARCHITECTURE.md 5): opens the section the terminal made,
+// The engine's end of the link with the terminal (wxl_docs: host/architecture/lifecycle.md): opens the section the terminal made,
 // answers the handshake, then runs three threads:
 //   ingest:   the caller of RunIngest (the frame thread): drains the terminal's rings, calls OnMessage handlers;
 //   requests: serves the synchronous slots, calls OnCall handlers;
@@ -70,7 +70,7 @@ namespace wxl::host::link
             m_onSpin = std::move(fn);
         }
 
-        /// The thread plan decides the spin level (ARCHITECTURE.md 4.5).
+        /// The thread plan decides the spin level (wxl_docs: host/architecture/adaptive-spin.md).
         void SetSpinInputs(int32_t spareCores) { m_spareCores = spareCores; }
 
         /// Says Ready, sets the ready event, starts the requests and watch threads.

@@ -82,7 +82,7 @@ namespace wxl::host::kernels
         size_t count,
         uint8_t* outMask);
 
-    /// Below this, CopyStream is a memcpy (the bench: kernels/README.md).
+    /// Below this, CopyStream is a memcpy (the bench: see wxl_docs: host/kernels.md#bench).
     constexpr size_t kStreamMinimum = 16384;
 
     struct Table

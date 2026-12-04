@@ -1,8 +1,9 @@
-// Which GPU the host renders on (docs/vulkan-design.md 6.3).
+// Which GPU the host renders on (wxl_docs: host/vulkan-design/hardware.md#gpu-choice).
 //
 // The image the host draws is shared with Wow.exe's display device, and sharing needs one GPU for both
-// (measured, design 4.3: E_INVALIDARG across NVIDIA and AMD GPUs). Windows keeps a GPU preference per
-// exe path, so the one set for Wow.exe does not apply to the host's own exe. The rule, in order:
+// (measured: E_INVALIDARG across NVIDIA and AMD GPUs, wxl_docs: host/vulkan-design/presentation.md#the-numbers).
+// Windows keeps a GPU preference per exe path, so the one set for Wow.exe does not apply to the host's own exe.
+// The rule, in order:
 //   1. the setting (Render.Adapter): an adapter index, or a vendor:device pair in hex ("10de:2504");
 //   2. Windows' preference for Wow.exe, read (never written) from
 //      HKCU\Software\Microsoft\DirectX\UserGpuPreferences, value named by the exe's full path:

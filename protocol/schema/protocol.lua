@@ -74,7 +74,7 @@ return {
             },
         },
 
-        -- Vulkan primary device switch (docs/vulkan-design.md: Render.VulkanBackend).
+        -- Vulkan primary device switch (wxl_docs: host/gateway.md#the-switch-rendervulkanbackend).
         {
             id = 27, name = "RenderGpuQuery", from = "terminal",
             doc = "Terminal queries the host's chosen Vulkan GPU (floor status, adapter LUID, keyed mutex capability) before creating its D3D11 swapchain.",

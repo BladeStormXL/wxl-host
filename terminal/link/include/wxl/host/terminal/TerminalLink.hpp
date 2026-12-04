@@ -1,4 +1,4 @@
-// The terminal's end of the link (ARCHITECTURE.md 5.6): creates the section and the events, starts the engine
+// The terminal's end of the link (wxl_docs: host/architecture/lifecycle.md): creates the section and the events, starts the engine
 // suspended in a kill-on-close job object (the engine dies with the client: no orphan), waits for the
 // handshake, then runs two threads:
 //   receiver: drains the engine's rings and calls OnMessage handlers;
@@ -50,7 +50,7 @@ namespace wxl::host::terminal
         std::wstring errorsDir;                  ///< where the engine writes a minidump when it crashes
         std::wstring extraArguments;             ///< appended to the command line (tests: --workers 2)
         /// 30 s: an 8.4 s start was measured before main() on a freshly built engine (the loader and the
-        /// antivirus scan; ARCHITECTURE.md 5.6).
+        /// antivirus scan; wxl_docs: host/architecture/lifecycle.md#cold-start).
         uint32_t     handshakeTimeoutMs = 30000;
         uint32_t     heartbeatTimeoutMs = 5000;  ///< 0 = never (a debugger on the engine)
         uint32_t     forcedSpin         = 0;     ///< 0 = the engine decides, else SpinLevel + 1

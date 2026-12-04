@@ -4,7 +4,7 @@
 #   x64 -> the engine (engine/), the protocol and their tests;
 #   x86 -> the terminal (terminal/, the WarcraftXL extension), the protocol and its tests.
 # Two ways to build both: the presets of CMakePresets.json (MSVC, -A x64 and -A Win32), or build.sh from Linux
-# (clang for mingw-w64, cmake/toolchain/mingw-x86_64.cmake and the SDK's mingw-i686.cmake). See ARCHITECTURE.md.
+# (clang for mingw-w64, cmake/toolchain/mingw-x86_64.cmake and the SDK's mingw-i686.cmake). See wxl_docs: host/build.md.
 cmake_minimum_required(VERSION 3.25)
 # MSVC_RUNTIME_CHECKS (CMake 4.0): the engine's launcher, without a C runtime, takes no /RTC checks.
 if(POLICY CMP0184)

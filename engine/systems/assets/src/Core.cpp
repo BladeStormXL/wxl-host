@@ -14,7 +14,7 @@ namespace wxl::host::assets::core {
     void* AllocateBytes(size_t size, size_t alignment) {
         void* block = _aligned_malloc(size == 0 ? 1 : size, alignment);
         if (block == nullptr) {
-            std::abort(); // an exhausted memory is an invariant broken (ARCHITECTURE.md, section 3.6)
+            std::abort(); // an exhausted memory is an invariant broken (wxl_docs: host/architecture/design-patterns.md#error-handling)
         }
         return block;
     }

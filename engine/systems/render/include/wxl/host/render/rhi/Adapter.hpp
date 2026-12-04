@@ -5,12 +5,13 @@
 // set, demote to helper, 32-bit indices, BC textures, 64-bit integers in shaders), a queue that draws,
 // and VK_KHR_external_memory_win32 for the image shared with the x86. Everything else is optional and
 // decided at run time. An adapter below the floor is never used: the game stops with a message rather
-// than fall back (docs/vulkan-design.md 6.4).
+// than fall back (wxl_docs: host/vulkan-design/hardware.md#below-the-floor).
 //
 // Vulkan 1.3 RHI / core component. The host presents nothing
-// (docs/vulkan-design.md 4.1): no swapchain and no Win32 presentation in the floor, no present_id,
-// present_wait nor swapchain_maintenance1; the adapter's LUID (the x86 opens the shared image on the same
-// GPU, design 4.3), the keyed mutex and the host-pointer import are read.
+// (wxl_docs: host/vulkan-design/presentation.md#who-owns-what): no swapchain and no Win32 presentation in the
+// floor, no present_id, present_wait nor swapchain_maintenance1; the adapter's LUID (the x86 opens the shared
+// image on the same GPU, wxl_docs: host/vulkan-design/presentation.md#the-numbers), the keyed mutex and the
+// host-pointer import are read.
 
 #ifndef WXL_HOST_RENDER_RHI_ADAPTER_HPP
 #define WXL_HOST_RENDER_RHI_ADAPTER_HPP
@@ -30,7 +31,7 @@ namespace wxl::host::render::rhi {
     /// What the renderer uses when present; each has a word in the adapter's log line.
     struct OptionalCaps {
         // Device extensions.
-        bool win32KeyedMutex = false;        ///< VK_KHR_win32_keyed_mutex: the order with the x86's GPU work kept on the GPU (design 4.4)
+        bool win32KeyedMutex = false;        ///< VK_KHR_win32_keyed_mutex: the order with the x86's GPU work kept on the GPU (wxl_docs: host/vulkan-design/presentation.md)
         bool externalMemoryHost = false;     ///< VK_EXT_external_memory_host: the GPU writes into, and reads from, the shared section
         bool memoryBudget = false;           ///< VK_EXT_memory_budget
         bool graphicsPipelineLibrary = false; ///< VK_EXT_graphics_pipeline_library with VK_KHR_pipeline_library

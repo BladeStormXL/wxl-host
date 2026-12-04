@@ -10,8 +10,9 @@
 //
 // Why not copy file data through the rings: a ring costs two copies (into the ring, out of it), cuts the
 // data into records, and holds the producer while the consumer is slow. The arena costs at most one copy on
-// each side, none on the engine's when the data is produced in place. Measured by LinkBench (bench/README.md,
-// ARCHITECTURE.md 5.7).
+// each side, none on the engine's when the data is produced in place. Measured by LinkBench
+// (wxl_docs: host/benchmark-results.md#large-payloads-engine-to-terminal-buffer-spin-full).
+// Design: wxl_docs: host/architecture/data-arena.md#why-the-arena-rather-than-rings-or-writeprocessmemory.
 
 #pragma once
 

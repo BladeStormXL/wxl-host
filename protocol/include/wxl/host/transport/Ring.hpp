@@ -3,8 +3,8 @@
 //
 // Layout: a 256-byte control block (RingControl) then the data, a power-of-two number of bytes. The
 // consumer owns `head`, the producer owns `tail`; they sit 128 bytes apart (two cache lines,
-// ARCHITECTURE.md 5.3; the second line is a guess against adjacent-line prefetch). head and tail are
-// free-running 32-bit byte counters: used = tail - head, modulo 2^32. Each side keeps a cached copy of the
+// wxl_docs: host/architecture/rings-and-wake.md#rings; the second line is a guess against adjacent-line
+// prefetch). head and tail are free-running 32-bit byte counters: used = tail - head, modulo 2^32. Each side keeps a cached copy of the
 // other's counter and reloads it only when the ring looks full (or empty), which keeps the shared lines
 // quiet: the classic design.
 //

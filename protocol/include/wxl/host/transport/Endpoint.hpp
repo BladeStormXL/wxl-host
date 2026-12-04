@@ -5,7 +5,8 @@
 //   SlotClient: the terminal's synchronous calls: one slot per calling thread for the call's duration;
 //   SlotServer: the engine's side of the slots: takes the pending requests, writes the replies.
 // Processes, threads and the handshake are not here: see engine/link (EngineLink) and terminal/link
-// (TerminalLink). ARCHITECTURE.md 5.3 to 5.5.
+// (TerminalLink). See wxl_docs: host/architecture/rings-and-wake.md, host/architecture/shared-section.md and
+// host/architecture/sync-requests.md.
 
 #pragma once
 

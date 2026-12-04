@@ -1,4 +1,4 @@
-# Kernels with one variant per instruction set, chosen once at start (Kernels.hpp, README.md). Built in both
+# Kernels with one variant per instruction set, chosen once at start (Kernels.hpp, see wxl_docs: host/kernels.md). Built in both
 # trees: the terminal (x86) and the engine (x64) link the same library.
 #
 # Each variant is a unit of its own, compiled with its /arch (clang: the -m options of wxl_host_arch_flags), in an

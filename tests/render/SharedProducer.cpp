@@ -263,7 +263,7 @@ int main(int argc, char** argv) {
         }
 
         // With the keyed mutex the x86's read waits on the GPU for key 1: publish at once. Otherwise the host waits
-        // for its own GPU work first (design 4.4).
+        // for its own GPU work first (wxl_docs: host/vulkan-design/presentation.md#the-x86-display-device-after-the-switch).
         if (mode != test::kKeyedMutex) {
             if (!context.Graphics().Wait(value)) {
                 failed = true;

@@ -7,7 +7,7 @@
 
 namespace wxl::host::protocol
 {
-    /// Generational handle: 20 bits of index, 12 bits of generation (ARCHITECTURE.md 3.2).
+    /// Generational handle: 20 bits of index, 12 bits of generation (wxl_docs: host/architecture/design-patterns.md#handles-instead-of-pointers).
     /// 0 is the null handle.
     struct Handle
     {

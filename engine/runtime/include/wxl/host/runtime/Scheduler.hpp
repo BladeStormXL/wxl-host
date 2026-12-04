@@ -1,7 +1,8 @@
 // The engine's job scheduler: enkiTS for the CPU jobs (W workers from the thread plan, three priorities), and
-// two queues served by I/O threads for blocking work (file reads). ARCHITECTURE.md 4.2, 4.3.
+// two queues served by I/O threads for blocking work (file reads).
+// See wxl_docs: host/architecture/threading.md#engine-threads and host/architecture/threading.md#scheduler-and-priorities.
 //
-// Why not enkiTS pinned tasks for the I/O threads (ARCHITECTURE.md 4.2 planned them): a pinned task must
+// Why not enkiTS pinned tasks for the I/O threads: a pinned task must
 // outlive its run and be added from a thread enkiTS knows, so each blocking read would need an owned task
 // object; a plain queue takes a closure from any thread (the request thread, a worker) and a read is long
 // (tens of microseconds to milliseconds), so one lock per item costs nothing measurable. The I/O threads are

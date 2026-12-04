@@ -1,5 +1,5 @@
 # The terminal: the WarcraftXL extension (Win32) that starts the x64 engine and talks with it.
-# Built like the other extensions (SDK 1.2, which imposes Win32 and C++20): ARCHITECTURE.md 6.
+# Built like the other extensions (SDK 1.2, which imposes Win32 and C++20): wxl_docs: host/architecture/terminal.md.
 find_package(WarcraftXL 1.2 CONFIG REQUIRED)
 
 # The GX stream observer's core and the GX capture (split by responsibility in capture/), without the SDK.

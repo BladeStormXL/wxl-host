@@ -1,6 +1,6 @@
 // Mounts the data folders listed in the WXL_HOST_TEST_DATA environment variable (separated by ';'), when
 // it is set: a player's own 3.3.5a data, read only. Without it, the test only says it was skipped: no
-// test needs game data to pass (ARCHITECTURE.md, section 9.4).
+// test needs game data to pass (wxl_docs: host/architecture/design-decisions.md#decisions).
 
 #include "wxl/host/assets/FileSystem.hpp"
 

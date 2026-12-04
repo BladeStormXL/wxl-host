@@ -69,6 +69,6 @@ namespace wxl::host::kernels::variants
         size_t count,
         uint8_t* outMask);
 
-    /// Below this, CopyStream is a plain memcpy (the bench: kernels/README.md).
+    /// Below this, CopyStream is a plain memcpy (the bench: see wxl_docs: host/kernels.md#bench).
     constexpr size_t kStreamMinimumBytes = 16384;
 }

@@ -1,4 +1,4 @@
-// The storage under the game folder and the I/O plan derived from it (ARCHITECTURE.md 4.2 rule 6).
+// The storage under the game folder and the I/O plan derived from it (wxl_docs: host/architecture/file-io.md#the-rule).
 // Nothing is tuned for one machine: the kind of drive comes from Windows, the thread counts from the drive, the
 // topology and the power state; every derived value can be forced (0 = automatic) and the log says why.
 

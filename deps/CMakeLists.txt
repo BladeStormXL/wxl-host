@@ -20,7 +20,7 @@ add_library(wxl-host-dep-entt INTERFACE)
 target_include_directories(wxl-host-dep-entt SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/entt/include")
 
 # DirectXMath: the SSE4 path is only derived from AVX by DirectXMath.h (lines 45-85), so the engine's
-# /arch:SSE4.2 base asks for it explicitly (ARCHITECTURE.md, section 4.6).
+# /arch:SSE4.2 base asks for it explicitly (wxl_docs: host/architecture/instruction-sets.md#baseline-and-floor).
 add_library(wxl-host-dep-directxmath INTERFACE)
 target_include_directories(wxl-host-dep-directxmath SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/DirectXMath/Inc")
 target_compile_definitions(wxl-host-dep-directxmath INTERFACE _XM_SSE4_INTRINSICS_)
@@ -80,7 +80,7 @@ add_subdirectory(mimalloc EXCLUDE_FROM_ALL)
 set_target_properties(mimalloc-static PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_library(wxl-host-dep-mimalloc ALIAS mimalloc-static)
 
-# Vulkan (docs/vulkan-design.md, section 7): the headers, volk (the loader found at run time: the engine starts on a
+# Vulkan (wxl_docs: host/vulkan-design/libraries.md): the headers, volk (the loader found at run time: the engine starts on a
 # machine without Vulkan and says so) and the Vulkan Memory Allocator, pinned to tested releases.
 enable_language(C)
 add_library(wxl-host-dep-vulkan-headers INTERFACE)

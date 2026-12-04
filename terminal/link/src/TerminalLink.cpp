@@ -16,7 +16,7 @@ namespace wxl::host::terminal
     namespace
     {
         constexpr uint32_t kHandlerTable  = 1024;
-        constexpr uint32_t kWatchPeriodMs = 100;   ///< heartbeat period (ARCHITECTURE.md 5.6)
+        constexpr uint32_t kWatchPeriodMs = 100;   ///< heartbeat period (wxl_docs: host/architecture/lifecycle.md#heartbeat)
         constexpr uint32_t kStopWaitMs    = 2000;  ///< how long Stop waits for the engine to leave (an estimate)
 
         std::string Narrow(const char* text, size_t max)
@@ -168,7 +168,7 @@ namespace wxl::host::terminal
         }
 
         // The engine dies with us: a job object that kills its processes when its last handle closes, which
-        // the system does when this process ends, however it ends (ARCHITECTURE.md 5.6).
+        // the system does when this process ends, however it ends (wxl_docs: host/architecture/lifecycle.md#launch).
         m_job = CreateJobObjectW(nullptr, nullptr);
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;

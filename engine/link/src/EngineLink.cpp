@@ -15,8 +15,8 @@ namespace wxl::host::link
     namespace
     {
         constexpr uint32_t kHandlerTable  = 1024;  ///< message ids below this have a handler slot (schema ids are small)
-        constexpr uint32_t kWatchPeriodMs = 100;   ///< heartbeat period (ARCHITECTURE.md 5.6)
-        constexpr uint32_t kIdleFrameMs   = 100;   ///< no FrameBegin for this long = the client is idle (4.5; an assumption)
+        constexpr uint32_t kWatchPeriodMs = 100;   ///< heartbeat period (wxl_docs: host/architecture/lifecycle.md#heartbeat)
+        constexpr uint32_t kIdleFrameMs   = 100;   ///< no FrameBegin for this long = the client is idle (an assumption; wxl_docs: host/architecture/adaptive-spin.md)
     }
 
     EngineLink::~EngineLink()
@@ -207,7 +207,7 @@ namespace wxl::host::link
         SpinBudget budget;
         while (!m_stop.load(std::memory_order_acquire))
         {
-            // The request thread spins only while the client is in a frame (ARCHITECTURE.md 4.5).
+            // The request thread spins only while the client is in a frame (wxl_docs: host/architecture/adaptive-spin.md).
             const bool inFrame = LoadRelaxed(m_header->inFrame) != 0;
             budget.SetLevel(inFrame || m_header->forcedSpin ? CurrentSpin() : SpinLevel::None);
             const uint32_t n = m_slots.Drain([this](const SlotRequest& request) {
@@ -253,7 +253,7 @@ namespace wxl::host::link
             }
             ++tick;
             // A heartbeat that stands still for the timeout, counted in our own ticks: a machine that sleeps
-            // stops both sides, so it never looks like a hang after the resume (ARCHITECTURE.md 4.5).
+            // stops both sides, so it never looks like a hang after the resume (wxl_docs: host/architecture/adaptive-spin.md).
             const uint32_t beat = LoadRelaxed(m_header->terminalHeartbeat);
             stillTicks          = beat == lastBeat ? stillTicks + 1 : 0;
             lastBeat            = beat;

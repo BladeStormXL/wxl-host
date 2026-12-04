@@ -1,14 +1,16 @@
-// The host's side of the image Wow.exe shows (docs/vulkan-design.md 4). The host has no window and no
-// swapchain: it draws off screen and hands its image over.
+// The host's side of the image Wow.exe shows (wxl_docs: host/vulkan-design/presentation.md).
+// The host has no window and no swapchain: it draws off screen and hands its image over.
 //
-// SharedImage (design 4.4): Wow.exe's small D3D11 device makes a texture
-// shared by NT handle (D3D11_RESOURCE_MISC_SHARED_NTHANDLE) with a keyed mutex (…_SHARED_KEYEDMUTEX) on the GPU the
-// host renders on, and duplicates the handle into the host, which imports it (VK_KHR_external_memory_win32,
-// D3D11_TEXTURE, dedicated allocation: measured "dedicated-only 1" on NVIDIA and AMD GPUs, design 4.3).
+// SharedImage (wxl_docs: host/vulkan-design/presentation.md#the-x86-display-device-after-the-switch):
+// Wow.exe's small D3D11 device makes a texture shared by NT handle (D3D11_RESOURCE_MISC_SHARED_NTHANDLE) with a
+// keyed mutex (…_SHARED_KEYEDMUTEX) on the GPU the host renders on, and duplicates the handle into the host,
+// which imports it (VK_KHR_external_memory_win32,
+// D3D11_TEXTURE, dedicated allocation: measured "dedicated-only 1" on NVIDIA and AMD GPUs,
+// wxl_docs: host/vulkan-design/presentation.md#the-numbers).
 // The order between the two GPU queues stays on the GPU (VK_KHR_win32_keyed_mutex): the host's submission takes
 // key 0 and gives key 1, the x86 takes key 1 (AcquireSync) and gives key 0. Variant when the GPU has no keyed mutex
-// (design 6.1): the x86 makes the texture with D3D11_RESOURCE_MISC_SHARED instead, the host waits for its fence,
-// then publishes, and the x86 reads.
+// (wxl_docs: host/vulkan-design/hardware.md#floor-and-variants): the x86 makes the texture with
+// D3D11_RESOURCE_MISC_SHARED instead, the host waits for its fence, then publishes, and the x86 reads.
 
 #ifndef WXL_HOST_RENDER_SHARED_IMAGE_HPP
 #define WXL_HOST_RENDER_SHARED_IMAGE_HPP

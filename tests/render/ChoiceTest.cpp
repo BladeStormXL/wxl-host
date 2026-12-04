@@ -137,7 +137,7 @@ TEST_CASE("the rule: the setting, then Windows' preference for Wow.exe, then the
 }
 
 TEST_CASE("a laptop with an integrated GPU, guessed: a Vega 8 alone, or with a discrete GPU") {
-    // GUESSED: the GPUs of this laptop are not known (ARCHITECTURE.md 4); this is what the rule would do.
+    // GUESSED: the GPUs of this laptop are not known (wxl_docs: host/architecture/threading.md); this is what the rule would do.
     GpuChoiceInput input;
     input.exePath = L"X:\\Client\\Wow.exe";
     const std::vector<rhi::AdapterInfo> vega = { Gpu(0, "AMD Radeon(TM) Graphics", VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, 0x1002, 0x1638, 0x1111, 512) };

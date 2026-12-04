@@ -1,7 +1,7 @@
-# engine/systems/render (layer 3): Vulkan off screen (docs/vulkan-design.md): the core
+# engine/systems/render (layer 3): Vulkan off screen (wxl_docs: host/vulkan-design/overview.md): the core
 # Vulkan 1.3 offscreen renderer (Rhi and Core, without its swapchain: the host presents nothing), the GPU chosen
 # like Wow.exe's, the Vulkan 1.3 floor checked at start, and the host's side of the image handed to Wow.exe (a D3D11
-# texture shared by NT handle with a keyed mutex). See README.md.
+# texture shared by NT handle with a keyed mutex). See wxl_docs: host/render.md.
 include(${PROJECT_SOURCE_DIR}/cmake/Hlsl.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/NativeShaders.cmake)
 

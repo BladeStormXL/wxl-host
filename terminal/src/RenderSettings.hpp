@@ -1,4 +1,4 @@
-// The host's renderer (docs/vulkan-design.md). Adapter, Probe and Floor are passed to the engine on
+// The host's renderer (wxl_docs: host/vulkan-design/overview.md). Adapter, Probe and Floor are passed to the engine on
 // its command line (--render-adapter, --render-probe, --render-floor): a change takes effect on the next launch.
 
 #pragma once

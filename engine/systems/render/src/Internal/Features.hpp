@@ -2,8 +2,9 @@
 // and vkCreateDevice, and the extension names behind each optional capability.
 //
 // Vulkan 1.3 RHI / core component. The host presents nothing
-// (docs/vulkan-design.md 4.1), so there are no swapchain structures; the floor includes
-// VK_KHR_external_memory_win32, which the shared image needs (docs/vulkan-design.md 6.1).
+// (wxl_docs: host/vulkan-design/presentation.md#who-owns-what), so there are no swapchain structures; the
+// floor includes VK_KHR_external_memory_win32, which the shared image needs
+// (wxl_docs: host/vulkan-design/hardware.md#floor-and-variants).
 
 #ifndef WXL_HOST_RENDER_RHI_FEATURES_HPP
 #define WXL_HOST_RENDER_RHI_FEATURES_HPP

@@ -1,6 +1,6 @@
 # engine/systems/assets (layer 3): the game files. The archive chain of the client's Data folder (MPQ through
 # StormLib, folders named like archives read loose), one merged index of every path, reads from any thread.
-# See README.md.
+# See wxl_docs: host/assets.md.
 include(${PROJECT_SOURCE_DIR}/deps/StormLib.cmake)
 
 # Header-only dependencies, defined here until deps/CMakeLists.txt defines them.

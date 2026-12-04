@@ -1,8 +1,8 @@
 // The Vulkan instance: the loader found, the API version checked, and the validation layer on request.
 //
 // Vulkan 1.3 RHI / core component. The host presents nothing
-// (docs/vulkan-design.md 4.1), so the instance asks for no surface extension; the validation messages are
-// counted, for the tests that require none.
+// (wxl_docs: host/vulkan-design/presentation.md#who-owns-what), so the instance asks for no surface extension;
+// the validation messages are counted, for the tests that require none.
 
 #ifndef WXL_HOST_RENDER_RHI_INSTANCE_HPP
 #define WXL_HOST_RENDER_RHI_INSTANCE_HPP

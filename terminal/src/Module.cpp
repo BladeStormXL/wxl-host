@@ -1,5 +1,6 @@
 // wxl-host (terminal): the x86 extension that starts the x64 engine, keeps the link with it, and stops
-// the game when the engine is missing, has another protocol, or dies (no fallback path: ARCHITECTURE.md 1).
+// the game when the engine is missing, has another protocol, or dies (no fallback path,
+// wxl_docs: host/architecture/overview.md#no-fallback-path).
 //
 // Loaded at the "startup" stage (wxl.json; entry of InitializeGlobal 0x004067F0), before
 // ClientServices::LoadCDKey 0x006B0190 opens the client's first archive (Data\base.MPQ, at 0x00406846): the link is up

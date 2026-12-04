@@ -1,7 +1,7 @@
 // The shared section between the terminal (x86) and the engine (x64): its fixed layout and object names.
 //
 // The terminal creates the section (pagefile-backed, SEC_RESERVE) and every event; the engine opens them.
-// Offsets only, never pointers. Each field has one writer, named in its comment. ARCHITECTURE.md 5.2.
+// Offsets only, never pointers. Each field has one writer, named in its comment. wxl_docs: host/architecture/shared-section.md#one-writer-per-field.
 //
 // Layout version 2:
 //   header (8 KiB): identity, ring table, doorbells, live states, fault texts
@@ -25,7 +25,7 @@ namespace wxl::host::transport
 {
     inline constexpr uint32_t kMagic         = 0x4C48534Du;  ///< "MSHL"
     inline constexpr uint32_t kLayoutVersion = 2;
-    inline constexpr uint32_t kSectionBytes  = 64u << 20;     ///< reserved; ARCHITECTURE.md 9.1, point 9
+    inline constexpr uint32_t kSectionBytes  = 64u << 20;     ///< reserved; wxl_docs: host/architecture/design-decisions.md#decisions
     inline constexpr uint32_t kHeaderBytes   = 8192;
     inline constexpr uint32_t kMaxRings      = 32;            ///< one doorbell bit each
     inline constexpr uint32_t kSyncSlots     = 32;            ///< one doorbell bit each; estimated count
@@ -142,7 +142,7 @@ namespace wxl::host::transport
     static_assert(offsetof(SectionHeader, terminalFault) == 960);
     static_assert(offsetof(SectionHeader, engineFault) == 960 + kFaultChars);
 
-    /// One synchronous request slot (ARCHITECTURE.md 5.5). A terminal thread owns it for one call.
+    /// One synchronous request slot (wxl_docs: host/architecture/sync-requests.md). A terminal thread owns it for one call.
     struct alignas(64) SyncSlot
     {
         // Terminal line.

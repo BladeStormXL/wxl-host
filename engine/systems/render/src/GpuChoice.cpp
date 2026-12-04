@@ -164,7 +164,7 @@ namespace wxl::host::render {
 
         HKEY key = nullptr;
 
-        // KEY_QUERY_VALUE only: nothing is ever written there (decision 6).
+        // KEY_QUERY_VALUE only: nothing is ever written there (wxl_docs: host/vulkan-design/design-choices.md#design-choices).
         if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\DirectX\\UserGpuPreferences", 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) {
             return none;
         }

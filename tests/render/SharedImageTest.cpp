@@ -1,6 +1,6 @@
 // The shared image, host side, tested out of the game by a small x86 consumer that stands in for Wow.exe
-// (docs/vulkan-design.md 4): it starts the host's producer (wxl-host-render-producer, x64), and reads the frames the
-// producer draws into D3D11 textures shared by NT handle, made by this x86 on the GPU the host chose (by LUID), with a
+// (wxl_docs: host/vulkan-design/presentation.md): it starts the host's producer (wxl-host-render-producer, x64),
+// and reads the frames the producer draws into D3D11 textures shared by NT handle, made by this x86 on the GPU the host chose (by LUID), with a
 // keyed mutex (and the variant without).
 // Every frame's colour encodes its number; every frame is checked. The producer runs under the validation layer and
 // fails on any message. Each case runs on GPU 0 and GPU 1 when they meet the floor. Nothing opens a window.

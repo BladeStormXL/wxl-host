@@ -1,5 +1,5 @@
 // The security of the shared objects: a DACL that grants access to the current user's SID only
-// (ARCHITECTURE.md 5.2), and the section mapping for both sides.
+// (wxl_docs: host/architecture/shared-section.md), and the section mapping for both sides.
 
 #pragma once
 

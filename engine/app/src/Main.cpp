@@ -340,7 +340,7 @@ static int Run(int argc, wchar_t** argv)
                           build.version, __DATE__, __TIME__, build.protocolMajor, build.protocolMinor, build.schemaHash,
                           GetCurrentProcessId(), terminalPid);
 
-    // The machine (ARCHITECTURE.md 4.1, 4.2, 4.6).
+    // The machine (wxl_docs: host/architecture/threading.md#what-is-detected-at-startup, host/architecture/instruction-sets.md).
     const runtime::Topology topology = runtime::DetectTopology();
     const runtime::Power    power    = runtime::DetectPower();
     runtime::PlanOverrides  overrides;
@@ -393,7 +393,7 @@ static int Run(int argc, wchar_t** argv)
         return 4;
     }
     if (!cpu::MeetsEngineFloor(topology.cpu))
-        link.Fatal("processor too old: SSE4.2, POPCNT and CMPXCHG16B are required (ARCHITECTURE.md 4.6)");
+        link.Fatal("processor too old: SSE4.2, POPCNT and CMPXCHG16B are required (wxl_docs: host/architecture/instruction-sets.md)");
 
     const double       tOpen = MillisSinceProcessStart();
     runtime::Scheduler scheduler;
@@ -590,9 +590,10 @@ static int Run(int argc, wchar_t** argv)
                           protocol::kVersionMajor, protocol::kVersionMinor, protocol::kSchemaHash, MillisSinceProcessStart(), starts.launcher,
                           starts.mapped, starts.attached, tMain, tOpen, tScheduler, link.Header().arenaBytes >> 20, link.Header().syncSlotCount);
 
-    // The renderer's start (docs/vulkan-design.md 6): the Vulkan 1.3 floor checked on every GPU and the GPU
-    // chosen like Wow.exe's, on a thread of its own after the handshake, below normal priority: the client waits for
-    // none of it (its cost is in the line). Nothing asks the host to render yet, so Vulkan is let go after.
+    // The renderer's start (wxl_docs: host/vulkan-design/hardware.md): the Vulkan 1.3 floor checked on every
+    // GPU and the GPU chosen like Wow.exe's, on a thread of its own after the handshake, below normal priority:
+    // the client waits for none of it (its cost is in the line). Nothing asks the host to render yet, so Vulkan is
+    // let go after.
     // Below the floor there is no fallback once the game renders through the host; until then
     // (--render-floor log, the default) the line says so and the game goes on as before. The default is an assumption.
     std::jthread renderProbe;
@@ -621,7 +622,7 @@ static int Run(int argc, wchar_t** argv)
             });
     }
 
-    // Periodic line, in the style of the WarcraftXL profiler lines (ARCHITECTURE.md 5.6).
+    // Periodic line, in the style of the WarcraftXL profiler lines (wxl_docs: host/architecture/lifecycle.md#log).
     std::jthread periodic([&link, &files, &gxSwitch, &pluginHost](std::stop_token stop) {
         SetThreadDescription(GetCurrentThread(), L"wxl-host-periodic");
         link::LinkStats last{};

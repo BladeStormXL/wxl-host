@@ -3,7 +3,7 @@
 // Shared fields are plain, aligned uint32_t (fixed layout on both architectures) accessed through
 // std::atomic_ref, which C++20 offers on both sides. An aligned 32-bit access is atomic on x86 (Intel SDM
 // vol. 3A, "Guaranteed Atomic Operations"); counters are 32-bit and wrap, so the x86 side never needs a
-// 64-bit atomic. Every ordering is explicit: nothing relies on x86's strong ordering (ARCHITECTURE.md, 4.8).
+// 64-bit atomic. Every ordering is explicit: nothing relies on x86's strong ordering (wxl_docs: host/architecture/windows-on-arm.md).
 
 #pragma once
 

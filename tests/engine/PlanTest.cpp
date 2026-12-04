@@ -1,5 +1,6 @@
-// wxl-host-engine-plan: the thread rule gives the table of ARCHITECTURE.md 4.2 on its five machine profiles, and the
-// spin level follows power and activity (4.5). Also prints what this machine detects.
+// wxl-host-engine-plan: the thread rule (wxl_docs: host/architecture/threading.md#the-rule) gives the expected
+// table on its five machine profiles, and the spin level follows power and activity (wxl_docs: host/architecture/adaptive-spin.md).
+// Also prints what this machine detects.
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
@@ -27,7 +28,7 @@ namespace
     }
 }
 
-TEST_CASE("thread plan: the profiles of ARCHITECTURE.md 4.2")
+TEST_CASE("thread plan: the profiles of the thread rule")
 {
     struct Row
     {
