@@ -6,7 +6,7 @@
   "extension": {
     "id": "wxl-host",
     "version": "0.1.0",
-    "abi": "1.3",
+    "abi": "1.2",
     "entry": "wxl-host.dll",
     "load": "startup",
     "hooks": [

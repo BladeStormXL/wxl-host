@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-GPLv3-d49a45?style=flat-square&labelColor=0a0a0a)](LICENSE)
 [![Client](https://img.shields.io/badge/client-3.3.5a%20·%2012340-c9ccd1?style=flat-square&labelColor=0a0a0a)](#-install)
-[![SDK](https://img.shields.io/badge/SDK-1.3-d49a45?style=flat-square&labelColor=0a0a0a)](https://github.com/WarcraftXL/wxl-sdk)
+[![SDK](https://img.shields.io/badge/SDK-1.2-d49a45?style=flat-square&labelColor=0a0a0a)](https://github.com/WarcraftXL/wxl-sdk)
 [![Architecture](https://img.shields.io/badge/arch-x86%20%2B%20x64-c9ccd1?style=flat-square&labelColor=0a0a0a)](#-architecture)
 [![Permissions](https://img.shields.io/badge/permissions-low__level-c9ccd1?style=flat-square&labelColor=0a0a0a)](#%EF%B8%8F-for-developers)
 
@@ -69,7 +69,7 @@ All figures below were measured on real hardware (`Ryzen 9 9950X`, NVMe, `RTX 30
 
 ## 📦 Install
 
-1. Install [WarcraftXL](https://github.com/WarcraftXL/wxl-core#-install) (SDK 1.3+ with `startup` load stage).
+1. Install [WarcraftXL](https://github.com/WarcraftXL/wxl-core#-install) (SDK 1.2, `startup` load stage).
 2. Copy the `wxl-host` folder into `<client>\Extensions\wxl-host\` containing:
    - `wxl-host.dll`
    - `wxl.json`
