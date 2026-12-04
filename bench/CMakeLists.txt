@@ -40,10 +40,12 @@ if(WXL_HOST_ARCH STREQUAL "x64")
 endif()
 
 # CaptureBench: the switch's GX capture played from a keyframe through its real entry points, x86 only (the
-# terminal's code); with --engine, into the real engine through the switch's display. Only a build with Vulkan has it.
+# wxl-vulkan extension's code); with --engine, into the real engine through the switch's display, which reaches the engine
+# through the terminal's link here. Only a build with Vulkan has it.
 if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     add_executable(wxl-host-gx-capture-bench-x86 CaptureBench.cpp)
-    target_link_libraries(wxl-host-gx-capture-bench-x86 PRIVATE wxl-host-terminal-gx wxl-host-terminal-switch shell32)
+    target_link_libraries(wxl-host-gx-capture-bench-x86 PRIVATE wxl-vulkan-capture wxl-vulkan-switch wxl-host-terminal-link shell32)
+    target_include_directories(wxl-host-gx-capture-bench-x86 PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     wxl_host_target_options(wxl-host-gx-capture-bench-x86 STANDARD 20)
     wxl_host_wide_main(wxl-host-gx-capture-bench-x86)
     wxl_host_large_address_aware(wxl-host-gx-capture-bench-x86)

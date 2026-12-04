@@ -5,12 +5,12 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "bridges/gx/switch/SwitchLatency.hpp"
+#include "gx/switch/SwitchLatency.hpp"
 
 #include <cstdint>
 #include <string>
 
-namespace sw = wxl::host::terminal::gx::sw;
+namespace sw = wxl::host::vulkan::gx::sw;
 
 namespace
 {

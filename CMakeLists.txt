@@ -2,7 +2,8 @@
 #
 # A build tree targets only one architecture:
 #   x64 -> the engine (engine/), the protocol and their tests;
-#   x86 -> the terminal (terminal/, the WarcraftXL extension), the protocol and its tests.
+#   x86 -> the terminal (terminal/) and the Vulkan switch's in-game half (vulkan/), two WarcraftXL extensions, the protocol and
+#          their tests.
 # Two ways to build both: the presets of CMakePresets.json (MSVC, -A x64 and -A Win32), or build.sh from Linux
 # (clang for mingw-w64, cmake/toolchain/mingw-x86_64.cmake and the SDK's mingw-i686.cmake). See wxl_docs: host/build.md.
 cmake_minimum_required(VERSION 3.25)
@@ -28,8 +29,8 @@ else()
 endif()
 message(STATUS "wxl-host: ${WXL_HOST_ARCH} tree")
 
-# Vulkan is optional. OFF: neither tree has any Vulkan code (the renderer, the switch, volk, VMA, the shaders), DXC is
-# not looked for, and the host runs with the client's Direct3D 9. The protocol is the same in both builds.
+# Vulkan is optional. OFF: neither tree has any Vulkan code (the renderer, the switch with its wxl-vulkan extension, volk, VMA,
+# the shaders), DXC is not looked for, and the host runs with the client's Direct3D 9. The protocol is the same in both builds.
 option(WXL_HOST_VULKAN "Build the Vulkan renderer and the switch (OFF: the host and the Direct3D 9 mode only)" ON)
 message(STATUS "wxl-host: Vulkan ${WXL_HOST_VULKAN}")
 
@@ -62,7 +63,12 @@ set(WXL_HOST_VULKAN_PLUGIN "${WXL_HOST_X64_BUILD_DIR}/engine/app${wxl_host_x64_c
 if(WXL_HOST_ARCH STREQUAL "x64")
     add_subdirectory(engine)
 else()
+    # The two x86 extensions: the terminal (wxl-host) and the Vulkan switch's in-game half (wxl-vulkan, only with Vulkan).
+    add_subdirectory(settings)
     add_subdirectory(terminal)
+    if(WXL_HOST_VULKAN)
+        add_subdirectory(vulkan)
+    endif()
 endif()
 
 add_subdirectory(tests)

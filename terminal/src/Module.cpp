@@ -15,17 +15,12 @@
 //   Wow.exe waited <ms> for it (<mode>); Wow.exe was <ms> old at the launch
 
 #include "FilesSettings.settings.hpp"
-#include "GxSettings.settings.hpp"
-#include "HostSettings.hpp"
-#include "RenderSettings.settings.hpp"
-#include "SwitchHost.hpp"
 #include "TerminalSettings.settings.hpp"
 #include "bridges/FilesBridge.hpp"
 #include "bridges/HostBridge.hpp"
-#include "bridges/gx/GxBridge.hpp"
-#include "bridges/gx/GxCapture.hpp"
 #include "wxl/host/cpu/Features.hpp"
 #include "wxl/host/kernels/Kernels.hpp"
+#include "wxl/host/settings/MultiSettings.hpp"
 #include "wxl/host/terminal/TerminalLink.hpp"
 
 #include <wxl/offsets/free/S.hpp>
@@ -112,19 +107,6 @@ namespace
         return static_cast<double>(ticks(now) - ticks(created)) / 10000.0;
     }
 
-    constexpr uintptr_t kReleaseD3dResources = 0x00690150; ///< CGxDeviceD3d::IReleaseD3dResources (wxl/offsets/CGxDeviceD3d.hpp)
-
-    using ReleaseResourcesFn = void(__fastcall*)(void* self, void* edx, int32_t freeTextures);
-    Hook<ReleaseResourcesFn>        g_releaseResources;
-
-    /// The client lets its device's objects go before each of its Resets and before it destroys the device: the
-    /// capture forgets the shader registers it holds, which the device no longer keeps.
-    void __fastcall ReleaseResourcesDetour(void* self, void* edx, int32_t freeTextures)
-    {
-        wxl::host::terminal::gx::capture::RegistersLost();
-        g_releaseResources(self, edx, freeTextures);
-    }
-
     /// Stops the game through the client's error path; never returns.
     [[noreturn]] void StopTheGame(const char* reason)
     {
@@ -139,14 +121,12 @@ namespace
 
 class Terminal : public Extension
 {
-    wxl::host::terminal::TerminalLink m_link;
-    wxl::host::terminal::MultiSettings<TerminalSettings, FilesSettings, GxSettings, RenderSettings> m_allSettings;
-    Listener                   m_renderFollow;
-    wxl::host::terminal::switchhost::SwitchHost m_switch; ///< the Vulkan switch (Render.VulkanBackend), when the build has it
-    uint32_t                   m_frame = 0;
-    uint32_t                   m_startThread = 0;
-    double                     m_ageAtLaunch = 0;
-    LoaderTimes                m_loader;
+    wxl::host::terminal::TerminalLink                                   m_link;
+    wxl::host::settings::MultiSettings<TerminalSettings, FilesSettings> m_allSettings;
+    uint32_t                                                            m_frame       = 0;
+    uint32_t                                                            m_startThread = 0;
+    double                                                              m_ageAtLaunch = 0;
+    LoaderTimes                                                         m_loader;
 
     void OnStart() override
     {
@@ -159,10 +139,8 @@ class Terminal : public Extension
         options.errorsDir  = game + L"\\Errors";
 
         m_allSettings.Start();
-        const auto& sTerm   = m_allSettings.Get<TerminalSettings>();
-        const auto& sFiles  = m_allSettings.Get<FilesSettings>();
-        const auto& sRender = m_allSettings.Get<RenderSettings>();
-        const auto& sGx     = m_allSettings.Get<GxSettings>();
+        const auto& sTerm  = m_allSettings.Get<TerminalSettings>();
+        const auto& sFiles = m_allSettings.Get<FilesSettings>();
 
         const bool early = sTerm.EarlyLaunch;
         // The engine's file service, on its command line (the engine logs what it took and why).
@@ -178,16 +156,6 @@ class Terminal : public Extension
         Log::Info("terminal: {}", wxl::host::kernels::Select(kernels, wxl::host::cpu::Detect()).line);
         const char* kernelsArg = kernels.automatic ? "auto" : wxl::host::kernels::LevelName(kernels.cap);
         options.extraArguments += L" --kernels " + std::wstring(kernelsArg, kernelsArg + std::strlen(kernelsArg));
-        // The per-draw timers' sample: the terminal's capture timers and the Vulkan plugin's (a setting of its load).
-        const int timingSample = std::clamp(sGx.TimingSample, 1, 64);
-        wxl::host::terminal::gx::capture::SetCostSample(static_cast<uint32_t>(timingSample));
-        Log::Info("terminal: capture and engine timers (Gx.TimingSample): {}; a draw and a constants write are timed one call in {} and "
-                  "scaled, the other calls every time",
-                  timingSample == 1 ? "every call" : "sampled", timingSample);
-        // The Vulkan side (the switch, or the probe alone) is the engine's plugin wxl-host-vulkan64.dll, beside the engine: its
-        // settings and the switch's device factory are prepared here, the plugin is loaded once the engine is up (OnReady
-        // below). Without Render.VulkanBackend or Render.Probe the plugin is not loaded and nothing of Vulkan starts.
-        m_switch.Configure(sRender, timingSample, folder, m_link, &StopTheGame);
         m_startThread    = GetCurrentThreadId();
         m_ageAtLaunch    = ProcessAgeMillis();
         m_loader         = ReadLoaderTimes();
@@ -206,8 +174,6 @@ class Terminal : public Extension
                       m_ageAtLaunch, m_loader.wow, m_loader.core, wxl::host::protocol::kVersionMajor, wxl::host::protocol::kVersionMinor,
                       wxl::host::protocol::kSchemaHash,
                       m_link.Header().arenaBytes >> 20, m_link.Header().syncSlotCount);
-            // Before anything asks the engine for the GPU: the Vulkan plugin, with its settings.
-            m_switch.EngineReady();
         });
         std::string error;
         if (!m_link.Launch(options, error)) StopTheGame(error.c_str());
@@ -223,29 +189,10 @@ class Terminal : public Extension
         if (early)
             Log::Info("terminal {}: engine launched at load (Wow.exe {:.1f} ms old), awaited at the first file call (EarlyLaunch)", Version(),
                       m_ageAtLaunch);
-
-        if (m_switch.Active())
-        {
-            m_switch.Start(sGx, sRender);
-            m_renderFollow = On(m_allSettings.Changed(), [this](const SettingChangedArgs&) {
-                m_switch.Follow(m_allSettings.Get<RenderSettings>());
-            });
-            return;
-        }
-
-        // The GX stream observer and the capture (D3D9 mode).
-        wxl::host::terminal::gxbridge::Install(sGx.Stream, sGx.Capture, sGx.CaptureFrames, sGx.CaptureMirror);
-
-        // The release before the client's own (IReleaseD3dResources) is attached once: it costs nothing a frame.
-        if (!g_releaseResources.Attach("CGxDeviceD3d::IReleaseD3dResources (gx capture)", kReleaseD3dResources, &ReleaseResourcesDetour))
-            Log::Warn("gx capture: CGxDeviceD3d::IReleaseD3dResources 0x{:08X} not hooked: the capture keeps its shader registers across a reset",
-                      kReleaseD3dResources);
     }
 
     void OnStop() override
     {
-        m_switch.Stop();
-        wxl::host::terminal::gxbridge::Stop();
         wxl::host::terminal::files::Stopping();
         m_link.Stop();
         Log::Info("terminal: engine stopped");
@@ -255,58 +202,9 @@ class Terminal : public Extension
     {
         m_link.FrameBegin(++m_frame, static_cast<uint32_t>(dt * 1e6f));
         wxl::host::terminal::files::Tick();
-        if (m_switch.Active()) m_switch.Update(m_allSettings.Get<GxSettings>());
     }
 
-    /// The world's frame block, at its begin and its end (wxl.gxnative v3).
-    void OnWorldRender(void*) override
-    {
-        if (m_switch.Active()) m_switch.WorldRender();
-    }
-
-    void OnWorldSceneEnd(void*, void*) override
-    {
-        if (m_switch.Active()) m_switch.WorldSceneEnd();
-    }
-
-    /// Render.SwitchNativePassTest: the test pass over the world (before the interface).
-    void OnWorldRenderEnd(void*) override
-    {
-        if (m_switch.Active()) m_switch.WorldRenderEnd(m_allSettings.Get<RenderSettings>());
-    }
-
-    void OnFrame(void*) override
-    {
-        const auto& gx = m_allSettings.Get<GxSettings>();
-        if (m_switch.Active())
-        {
-            m_switch.Frame(gx);
-            m_link.FrameEnd(m_frame);
-            return;
-        }
-        wxl::host::terminal::gxbridge::OnFrame(gx.StreamInterval, gx.Capture, gx.CaptureFrames, gx.CaptureMirror);
-        m_link.FrameEnd(m_frame);
-    }
-
-    void OnWorldEnter(MapId map) override
-    {
-        if (m_switch.Active())
-        {
-            m_switch.WorldEnter();
-            return;
-        }
-        wxl::host::terminal::gxbridge::WorldEnter(map);
-    }
-
-    void OnWorldLeave(MapId map) override
-    {
-        if (m_switch.Active())
-        {
-            m_switch.WorldLeave();
-            return;
-        }
-        wxl::host::terminal::gxbridge::WorldLeave(map);
-    }
+    void OnFrame(void*) override { m_link.FrameEnd(m_frame); }
 };
 
 Export<Terminal> extension;

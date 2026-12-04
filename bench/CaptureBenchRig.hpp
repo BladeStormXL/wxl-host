@@ -5,8 +5,8 @@
 
 #include "CaptureBenchModel.hpp"
 
-#include "bridges/gx/GxCapture.hpp"
-#include "bridges/gx/switch/SwitchDisplay.hpp"
+#include "gx/GxCapture.hpp"
+#include "gx/switch/SwitchDisplay.hpp"
 #include "wxl/host/capture/Format.hpp"
 #include "wxl/host/capture/Png.hpp"
 #include "wxl/host/capture/Stream.hpp"
@@ -27,8 +27,8 @@
 #include <vector>
 
 namespace cap   = wxl::host::capture;
-namespace gxcap = wxl::host::terminal::gx::capture;
-namespace sw    = wxl::host::terminal::gx::sw;
+namespace gxcap = wxl::host::vulkan::gx::capture;
+namespace sw    = wxl::host::vulkan::gx::sw;
 
 namespace capturebench
 {

@@ -1,10 +1,10 @@
-# The Vulkan plugin of the engine (wxl-host-vulkan64.dll): the Vulkan side the engine core knows nothing of. The terminal
-# loads it through the plugin host when Render.VulkanBackend or Render.Probe is on. It holds the
+# The Vulkan plugin of the engine (wxl-host-vulkan64.dll): the Vulkan side the engine core knows nothing of. The wxl-vulkan
+# extension (x86) has the engine load it through the plugin host when Render.VulkanBackend or Render.Probe is on. It holds the
 # switch's gateway and session, the GPU probe and its reply, the game's shader build and the periodic lines; it links the render
 # libraries statically and reaches the host only through wxl/HostPluginApi.h (the files and scheduler services, the settings,
 # the messages and the log). Its sources include nothing of the engine core: only the render libraries and the protocol headers.
 #
-# Built when WXL_HOST_VULKAN is ON (engine/CMakeLists.txt), and written beside wxl-host64.exe: the terminal looks for it there.
+# Built when WXL_HOST_VULKAN is ON (engine/CMakeLists.txt), and written beside wxl-host64.exe: wxl-vulkan finds it there through the host extension's folder.
 add_library(wxl-host-vulkan64 SHARED
     src/GameShaders.cpp
     src/GxSwitchGateway.cpp

@@ -3,8 +3,8 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "bridges/gx/GxCapture.hpp"
-#include "bridges/gx/nativem2/NativeM2DeltaFilter.hpp"
+#include "gx/GxCapture.hpp"
+#include "gx/nativem2/NativeM2DeltaFilter.hpp"
 #include "wxl/host/capture/Format.hpp"
 #include "wxl/host/capture/Png.hpp"
 #include "wxl/host/capture/Stream.hpp"
@@ -76,7 +76,7 @@ TEST_CASE("EncodePngBgra produces a valid PNG with IHDR/IDAT/IEND")
 
 TEST_CASE("GxCapture records a dummy frame that StreamReader reads back")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
 
     const std::filesystem::path tmpDir = std::filesystem::temp_directory_path() / "wxl_host_gxcap_x86_test";
     std::error_code ec;
@@ -181,7 +181,7 @@ TEST_CASE("GxCapture records a dummy frame that StreamReader reads back")
 
 TEST_CASE("GxCapture direct mode without D3D9 (static pools + LiveMirror slot)")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -340,7 +340,7 @@ namespace
 // host: a draw of the next frame on the same buffer must find it known.
 TEST_CASE("GxCapture direct mode: a pool created during the session stays known to the host in the following frames")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -424,7 +424,7 @@ TEST_CASE("GxCapture direct mode: a pool created during the session stays known 
 // state, its draw finds its buffer), and the live stream, read on, still works after it.
 TEST_CASE("GxCapture direct mode: a keyframe of the live stream reads back on its own")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -521,7 +521,7 @@ TEST_CASE("GxCapture direct mode: a keyframe of the live stream reads back on it
 // std::bad_alloc.
 TEST_CASE("GxCapture direct mode: a keyframe sent in several writes is written as sent")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -647,7 +647,7 @@ namespace
 
 TEST_CASE("GxCapture direct mode: a render target is sent as a target, without reading its texels")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -735,7 +735,7 @@ namespace
     void*                 g_minimapTarget = nullptr;
     void __cdecl MinimapCallback(uint32_t command, uint32_t, uint32_t, uint32_t, uint32_t, void*, uint32_t*, const void**)
     {
-        namespace gxcap = wxl::host::terminal::gx::capture;
+        namespace gxcap = wxl::host::vulkan::gx::capture;
         g_minimapCommands.push_back(command);
         if (command != 1) return;
         gxcap::Target(g_minimapDevice, 0, g_minimapTarget, 0);
@@ -747,7 +747,7 @@ namespace
 
 TEST_CASE("GxCapture direct mode: an updated render target runs its draw callback, as D3D9 does")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -862,7 +862,7 @@ namespace
 
 TEST_CASE("GxCapture direct mode: an atlas receives the tile in its place")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -957,7 +957,7 @@ TEST_CASE("GxCapture direct mode: an atlas receives the tile in its place")
 // at each draw; a third of the draws on stream data written just before, 1 KiB each).
 TEST_CASE("GxCapture direct mode: cost per frame bench" * doctest::skip())
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -1125,7 +1125,7 @@ namespace
     /// The same frames of draws through the capture, with or without its deltas; what the host gets.
     HostCopy DrawsThroughCapture(bool deltas)
     {
-        namespace gxcap = wxl::host::terminal::gx::capture;
+        namespace gxcap = wxl::host::vulkan::gx::capture;
         static std::vector<uint8_t> dev, rs, pool, buf;
         dev.assign(0x3EA4, 0);
         rs.assign(cap::kRenderStates * 0x18, 0);
@@ -1248,7 +1248,7 @@ TEST_CASE("Stream: a reader that does not hold the pool bytes refuses a DPAT")
 // the login screen is drawn black).
 TEST_CASE("GxCapture direct mode: a scene begun again without a present keeps what it wrote")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     auto run = [](bool twice, HostBook& host) {
         std::vector<uint8_t> dev(0x3EA4, 0);
         auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -1333,7 +1333,7 @@ namespace
 
 TEST_CASE("GxCapture direct mode: texels leave from their block, large levels go straight into the stream")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -1467,7 +1467,7 @@ TEST_CASE("GxCapture direct mode: texels leave from their block, large levels go
 // it is refused.
 TEST_CASE("GxCapture direct mode: a native pass goes into the stream in its place, after its textures")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -1594,7 +1594,7 @@ TEST_CASE("GxCapture direct mode: a native pass goes into the stream in its plac
 
 TEST_CASE("GxCapture direct mode: the frame block and the entries named by a string go into the stream")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     std::vector<uint8_t> dev(0x3EA4, 0);
     auto write32 = [&](uint32_t off, uint32_t v) { std::memcpy(dev.data() + off, &v, 4); };
     auto writeF  = [&](uint32_t off, float v) { std::memcpy(dev.data() + off, &v, 4); };
@@ -1700,7 +1700,7 @@ TEST_CASE("GxCapture direct mode: the frame block and the entries named by a str
 
 TEST_CASE("NativeM2 delta filter: epsilon transform jitter suppression and steady-rate M2AN throttling")
 {
-    namespace nmd = wxl::host::terminal::gx::nativem2::detail;
+    namespace nmd = wxl::host::vulkan::gx::nativem2::detail;
 
     // 1. Epsilon transform delta filter.
     cap::NativeM2InstanceRecord base{};

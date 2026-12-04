@@ -19,11 +19,12 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 
+#include "../HostPortOverLink.hpp"
 #include "../SharedImageProbe.hpp"
 #include "GxSwitchRig.hpp"
-#include "bridges/gx/GxCapture.hpp"
-#include "bridges/gx/switch/SwitchDisplay.hpp"
-#include "bridges/gx/switch/VulkanPlugin.hpp"
+#include "gx/GxCapture.hpp"
+#include "gx/switch/SwitchDisplay.hpp"
+#include "gx/switch/VulkanPlugin.hpp"
 #include "wxl/host/capture/NativePass.hpp"
 #include "wxl/host/capture/Writer.hpp"
 #include "wxl/host/capture/Format.hpp"
@@ -46,7 +47,7 @@
 using namespace wxl::host;
 using namespace gxswitchrig;
 namespace cap = wxl::host::capture;
-namespace sw  = wxl::host::terminal::gx::sw;
+namespace sw  = wxl::host::vulkan::gx::sw;
 
 namespace
 {
@@ -80,9 +81,10 @@ namespace
 
     struct Run
     {
-        terminal::TerminalLink link;
-        sw::SwitchDisplay      display{ link };
-        bool                   noGpu = false;
+        terminal::TerminalLink    link;
+        vulkan::HostPortOverLink  port{ link };
+        sw::SwitchDisplay         display{ port };
+        bool                      noGpu = false;
 
         bool Launch(std::string& error)
         {
@@ -102,7 +104,8 @@ namespace
             sw::VulkanPluginOptions options;
             options.floorFatal = false;
             const std::string       settings = sw::VulkanPluginSettings(options) + g_vulkanSettings;
-            return sw::LoadVulkanPlugin(link, g_plugin.empty() ? sw::VulkanPluginPath(FolderOf(g_engine)) : g_plugin, settings, error);
+            const std::string plugin = g_plugin.empty() ? sw::VulkanPluginPath(sw::Utf8(FolderOf(g_engine))) : sw::Utf8(g_plugin);
+            return sw::LoadVulkanPlugin(port, plugin, settings, error);
         }
         ~Run()
         {
@@ -292,7 +295,7 @@ TEST_CASE("switch: the engine renders reference captures into the shared images"
 // is the clear's tinted: (0x33 x 0.6, 0x66, 0xCC) = (30.6, 102, 204) -> 0x1F66CC; the engine's log says all three.
 TEST_CASE("switch: native passes go from the terminal's capture through the stream to the engine, which runs them")
 {
-    namespace gxcap = wxl::host::terminal::gx::capture;
+    namespace gxcap = wxl::host::vulkan::gx::capture;
     constexpr uint32_t kWidth = 256, kHeight = 128;
     std::string        error;
     std::vector<uint32_t> image;

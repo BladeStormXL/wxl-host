@@ -97,6 +97,9 @@ namespace wxl::host::terminal::hostbridge
             return s.link->OnPluginMessage(messageId, fn, user) ? 1 : 0;
         }
 
+        /// The load runs the plugin's start on the engine; a cold DLL, new to the antivirus, may take seconds to map.
+        constexpr uint32_t kLoadPluginTimeoutMs = 30000;
+
         int __cdecl ApiLoadPlugin(const char* dllPathUtf8, const char* settingsUtf8, uint32_t expectedProtocol, char* errorOut,
                                   uint32_t errorCap)
         {
@@ -107,7 +110,7 @@ namespace wxl::host::terminal::hostbridge
                 return 0;
             }
             std::string error;
-            if (s.link->LoadPlugin(dllPathUtf8, settingsUtf8 ? settingsUtf8 : "", expectedProtocol, error))
+            if (s.link->LoadPlugin(dllPathUtf8, settingsUtf8 ? settingsUtf8 : "", expectedProtocol, error, kLoadPluginTimeoutMs))
             {
                 if (errorOut && errorCap) errorOut[0] = '\0';
                 return 1;

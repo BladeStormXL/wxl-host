@@ -19,10 +19,11 @@
 // texels' line of the switch's periodic log (TakeUploadsByCallback).
 
 #include "CaptureBenchRig.hpp"
+#include "HostPortOverLink.hpp"
 
-#include "bridges/gx/GxCapture.hpp"
-#include "bridges/gx/switch/SwitchDisplay.hpp"
-#include "bridges/gx/switch/VulkanPlugin.hpp"
+#include "gx/GxCapture.hpp"
+#include "gx/switch/SwitchDisplay.hpp"
+#include "gx/switch/VulkanPlugin.hpp"
 #include "wxl/host/capture/Format.hpp"
 #include "wxl/host/capture/Png.hpp"
 #include "wxl/host/capture/Stream.hpp"
@@ -43,8 +44,8 @@
 #include <vector>
 
 namespace cap   = wxl::host::capture;
-namespace gxcap = wxl::host::terminal::gx::capture;
-namespace sw    = wxl::host::terminal::gx::sw;
+namespace gxcap = wxl::host::vulkan::gx::capture;
+namespace sw    = wxl::host::vulkan::gx::sw;
 
 using namespace capturebench;
 
@@ -94,10 +95,11 @@ int wmain()
                 bench.pools.size(), bench.bufs.size());
 
     wxl::host::terminal::TerminalLink         link;
+    wxl::host::vulkan::HostPortOverLink       port{ link };
     std::unique_ptr<sw::SwitchDisplay> display;
     if (!engine.empty())
     {
-        display = std::make_unique<sw::SwitchDisplay>(link);
+        display = std::make_unique<sw::SwitchDisplay>(port);
         link.OnFatal([](const char* why) { std::printf("fatal: %s\n", why); });
         display->Register();
         wxl::host::terminal::StartOptions o;
@@ -110,12 +112,13 @@ int wmain()
         // the switch selected. A GPU below the floor is reported by the display's start, not by stopping the engine.
         sw::VulkanPluginOptions pluginOptions;
         pluginOptions.floorFatal = false;
+        std::string pluginPath = sw::Utf8(plugin);
         if (plugin.empty())
         {
             const size_t slash = engine.find_last_of(L"\\/");
-            plugin = sw::VulkanPluginPath(slash == std::wstring::npos ? std::wstring(L".") : engine.substr(0, slash));
+            pluginPath = sw::VulkanPluginPath(sw::Utf8(slash == std::wstring::npos ? std::wstring(L".") : engine.substr(0, slash)));
         }
-        if (!link.Start(o, error) || !sw::LoadVulkanPlugin(link, plugin, sw::VulkanPluginSettings(pluginOptions), error) ||
+        if (!link.Start(o, error) || !sw::LoadVulkanPlugin(port, pluginPath, sw::VulkanPluginSettings(pluginOptions), error) ||
             !display->Start(nullptr, bench.header.width, bench.header.height, error))
         {
             std::printf("engine: %s\n", error.c_str());

@@ -5,7 +5,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "bridges/gx/GxStream.hpp"
+#include "gx/GxStream.hpp"
 
 #include <windows.h>
 
@@ -15,7 +15,7 @@
 #include <cstring>
 #include <string>
 
-namespace gx = wxl::host::terminal::gx;
+namespace gx = wxl::host::vulkan::gx;
 
 namespace
 {
