@@ -47,6 +47,8 @@ endif()
 # 2. Configure the consumer with the tree's toolchain. The package is found through the prefix; the SDK (x86) comes from the
 # tree's own prefix path. The search path goes in an initial cache file, which keeps its list separators.
 string(REPLACE "|" ";" prefix_path "${PREFIX_PATH}")
+# Forward slashes: a Windows path's backslashes would be escapes in the file written below.
+file(TO_CMAKE_PATH "${prefix_path}" prefix_path)
 set(initial_cache "${WORK}-init.cmake")
 file(WRITE "${initial_cache}" "set(CMAKE_PREFIX_PATH \"${PREFIX};${prefix_path}\" CACHE STRING \"\")\n")
 set(configure "${CMAKE_COMMAND}" -S "${SOURCE}" -B "${WORK}" -G "${GENERATOR}" -C "${initial_cache}")
