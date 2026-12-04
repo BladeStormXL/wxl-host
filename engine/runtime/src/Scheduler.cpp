@@ -2,11 +2,30 @@
 
 #include "wxl/host/runtime/Scheduler.hpp"
 
+#include "TaskSets.hpp"
+
 #include <algorithm>
 #include <string>
 
 namespace wxl::host::runtime
 {
+    Scheduler::Scheduler() : m_sets(std::make_unique<TaskSets>(m_tasks)) {}
+
+    Scheduler::~Scheduler()
+    {
+        Stop();
+    }
+
+    const WXL_HostSchedulerApi* Scheduler::Table() const
+    {
+        return m_sets->Table();
+    }
+
+    void Scheduler::DrainTaskSets(const std::function<bool(WXL_HostTaskFn)>& owns)
+    {
+        m_sets->Drain(owns);
+    }
+
     void Scheduler::Start(const ThreadPlan& plan, const IoPlan& io, uint32_t externalThreads)
     {
         if (m_started) return;
@@ -16,6 +35,7 @@ namespace wxl::host::runtime
         config.numTaskThreadsToCreate = plan.workers;
         config.numExternalTaskThreads = m_plan.latency + m_plan.bulk + externalThreads;
         m_tasks.Initialize(config);
+        m_sets->Open();
         m_workers  = plan.workers;
         m_stopping = false;
         m_started  = true;
@@ -33,6 +53,7 @@ namespace wxl::host::runtime
         for (std::thread& t : m_io)
             if (t.joinable()) t.join();
         m_io.clear();
+        m_sets->Close();
         m_tasks.WaitforAllAndShutdown();
         m_started = false;
     }

@@ -9,7 +9,6 @@ wxl_host_add_library(wxl-host-world
         src/AdtTile.cpp
     LINK
         wxl-host-dep-entt
-        wxl-host-dep-enkits
         wxl-host-kernels
         wxl-host-protocol)
 target_compile_definitions(wxl-host-world PRIVATE UNICODE _UNICODE)
@@ -18,5 +17,6 @@ wxl_host_add_test(wxl-host-world-tests
     SOURCES
         ${PROJECT_SOURCE_DIR}/tests/world/WorldRegistryTest.cpp
         ${PROJECT_SOURCE_DIR}/tests/world/CullingTest.cpp
+        ${PROJECT_SOURCE_DIR}/tests/world/CullingParallelTest.cpp
         ${PROJECT_SOURCE_DIR}/tests/world/AdtTileTest.cpp
-    LINK wxl-host-world wxl-host-dep-doctest)
+    LINK wxl-host-world wxl-host-runtime wxl-host-dep-doctest)

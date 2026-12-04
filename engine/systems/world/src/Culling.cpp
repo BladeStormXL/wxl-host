@@ -2,9 +2,8 @@
 
 #include "wxl/host/world/Culling.hpp"
 
+#include "wxl/HostPluginApi.h"
 #include "wxl/host/kernels/Kernels.hpp"
-
-#include <TaskScheduler.h>
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +14,22 @@ namespace wxl::host::world {
     namespace {
 
         constexpr size_t kChunkAlign = 64u;
+
+        /// Runs body(start, end) over [0, count) as one task set of the host scheduler, and waits for it. The calling thread
+        /// runs the whole range when the scheduler refuses the set (it is stopping).
+        template <class Body>
+        void RunTaskSet(const WXL_HostSchedulerApi& tasks, uint32_t count, Body& body) {
+            struct Thunk {
+                static void __cdecl Run(void* user, uint32_t start, uint32_t end, uint32_t /*threadIndex*/) {
+                    (*static_cast<Body*>(user))(start, end);
+                }
+            };
+            if (WXL_HostTaskSet* set = tasks.Submit(&Thunk::Run, &body, count, 1u)) {
+                tasks.Wait(set);
+            } else {
+                body(0u, count);
+            }
+        }
 
         size_t AlignUp(size_t value, size_t alignment) noexcept {
             return (value + alignment - 1u) & ~(alignment - 1u);
@@ -206,12 +221,13 @@ namespace wxl::host::world {
                      uint32_t requiredLayerMask,
                      uint32_t excludeFlags,
                      CullResult& out,
-                     enki::TaskScheduler* scheduler,
+                     const WXL_HostSchedulerApi* scheduler,
                      uint32_t minChunkSize) {
         const size_t count = bounds.Count();
         const size_t minChunk = AlignUp(std::max<size_t>(minChunkSize, kChunkAlign), kChunkAlign);
 
-        if (!scheduler || count <= minChunk || scheduler->GetNumTaskThreads() <= 1u) {
+        const uint32_t workers = scheduler ? scheduler->GetWorkerCount() : 0u;
+        if (workers == 0u || count <= minChunk) {
             CullVisible(bounds, frustum, requiredLayerMask, excludeFlags, out);
             return;
         }
@@ -219,7 +235,7 @@ namespace wxl::host::world {
         out.Clear();
         out.testedCount = static_cast<uint32_t>(count);
 
-        const uint32_t threads  = scheduler->GetNumTaskThreads();
+        const uint32_t threads  = workers + 1u;  // the workers and the calling thread, which helps while it waits
         const size_t   maxTasks = std::max<size_t>(1u, count / minChunk);
         const uint32_t numTasks = static_cast<uint32_t>(std::min<size_t>(threads * 2u, maxTasks));
         if (numTasks <= 1u) {
@@ -239,8 +255,8 @@ namespace wxl::host::world {
         };
         std::vector<ChunkCount> chunkCounts(chunkCount);
 
-        enki::TaskSet task(chunkCount, [&](enki::TaskSetPartition range, uint32_t /*threadNum*/) {
-            for (uint32_t c = range.start; c < range.end; ++c) {
+        auto cullChunks = [&](uint32_t first, uint32_t last) {
+            for (uint32_t c = first; c < last; ++c) {
                 const size_t begin = static_cast<size_t>(c) * chunkSize;
                 const size_t len   = std::min(chunkSize, count - begin);
                 chunkCounts[c].count = CullSlice(
@@ -249,9 +265,8 @@ namespace wxl::host::world {
                     scratch.indices.data() + begin,
                     scratch.entities.data() + begin);
             }
-        });
-        scheduler->AddTaskSetToPipe(&task);
-        scheduler->WaitforTask(&task);
+        };
+        RunTaskSet(*scheduler, chunkCount, cullChunks);
 
         size_t totalVisible = 0;
         for (uint32_t c = 0; c < chunkCount; ++c) {
@@ -276,7 +291,7 @@ namespace wxl::host::world {
     void CullBatch(const BoundsSoA& bounds,
                    std::span<const CullView> views,
                    std::span<CullResult> outResults,
-                   enki::TaskScheduler* scheduler,
+                   const WXL_HostSchedulerApi* scheduler,
                    uint32_t tileSize) {
         const size_t viewCount = std::min(views.size(), outResults.size());
         const size_t count     = bounds.Count();
@@ -298,7 +313,7 @@ namespace wxl::host::world {
         const size_t alignedTile = AlignUp(std::max<size_t>(tileSize, kChunkAlign), kChunkAlign);
         const uint32_t tileCount = static_cast<uint32_t>((count + alignedTile - 1u) / alignedTile);
 
-        if (!scheduler || tileCount <= 1u || scheduler->GetNumTaskThreads() <= 1u) {
+        if (!scheduler || tileCount <= 1u || scheduler->GetWorkerCount() == 0u) {
             // Single-threaded tiled scan: each tile's bounds stay hot in L1/L2 across all views.
             ThreadScratch& scratch = GetThreadScratch();
             scratch.EnsureCapacity(std::min(count, alignedTile));
@@ -326,8 +341,8 @@ namespace wxl::host::world {
 
         std::vector<size_t> tileViewCounts(static_cast<size_t>(tileCount) * viewCount, 0u);
 
-        enki::TaskSet task(tileCount, [&](enki::TaskSetPartition range, uint32_t /*threadNum*/) {
-            for (uint32_t t = range.start; t < range.end; ++t) {
+        auto cullTiles = [&](uint32_t first, uint32_t last) {
+            for (uint32_t t = first; t < last; ++t) {
                 const size_t begin = static_cast<size_t>(t) * alignedTile;
                 const size_t len   = std::min(alignedTile, count - begin);
                 for (size_t v = 0; v < viewCount; ++v) {
@@ -339,9 +354,8 @@ namespace wxl::host::world {
                         scratch.entities.data() + offset);
                 }
             }
-        });
-        scheduler->AddTaskSetToPipe(&task);
-        scheduler->WaitforTask(&task);
+        };
+        RunTaskSet(*scheduler, tileCount, cullTiles);
 
         for (size_t v = 0; v < viewCount; ++v) {
             size_t totalVisible = 0;

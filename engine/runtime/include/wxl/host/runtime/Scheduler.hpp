@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "wxl/HostPluginApi.h"
 #include "wxl/host/runtime/Storage.hpp"
 #include "wxl/host/runtime/Topology.hpp"
 
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -34,13 +36,15 @@ namespace wxl::host::runtime
         Bulk    = 1,
     };
 
+    class TaskSets;
+
     class Scheduler
     {
     public:
-        Scheduler() = default;
+        Scheduler();
         Scheduler(const Scheduler&)            = delete;
         Scheduler& operator=(const Scheduler&) = delete;
-        ~Scheduler() { Stop(); }
+        ~Scheduler();
 
         /// Starts W workers and the I/O threads of `io`. The calling thread becomes enkiTS thread 0 (the frame
         /// thread). externalThreads: other engine threads that will call RegisterCurrentThread.
@@ -51,7 +55,15 @@ namespace wxl::host::runtime
         bool RegisterCurrentThread() { return m_tasks.RegisterExternalTaskThread(); }
         void DeregisterCurrentThread() { m_tasks.DeRegisterExternalTaskThread(); }
 
-        enki::TaskScheduler& Tasks() { return m_tasks; }
+        /// The engine's task-set table (HostPluginApi.h): the one way the engine's libraries and the plugins run
+        /// parallel work. Valid as long as the scheduler lives; its entries work between Start and Stop (Submit returns
+        /// null outside), and a thread that submits or waits is registered on first use. The thread entries are null.
+        /// One scheduler serves its table at a time.
+        const WXL_HostSchedulerApi* Table() const;
+
+        /// Waits for the pending task sets whose body satisfies `owns` and releases them. For the owner of a body that
+        /// is going away (a plugin whose module unloads); the sets of other submitters are left alone.
+        void DrainTaskSets(const std::function<bool(WXL_HostTaskFn)>& owns);
 
         /// Runs `job` on an I/O thread of `lane`. Any thread. `bytes`: what the job reads, for the queue's measure.
         /// Returns the bytes already queued ahead of it in that lane.
@@ -89,13 +101,14 @@ namespace wxl::host::runtime
         void IoLoop(IoLane own, uint32_t index);
         bool TakeLocked(IoLane own, Item& item);
 
-        enki::TaskScheduler      m_tasks;
-        std::vector<std::thread> m_io;
-        Lane                     m_lanes[2];
-        SRWLOCK                  m_lock     = SRWLOCK_INIT;
-        bool                     m_stopping = false;
-        bool                     m_started  = false;
-        uint32_t                 m_workers  = 0;
-        IoPlan                   m_plan;
+        enki::TaskScheduler       m_tasks;
+        std::unique_ptr<TaskSets> m_sets;
+        std::vector<std::thread>  m_io;
+        Lane                      m_lanes[2];
+        SRWLOCK                   m_lock     = SRWLOCK_INIT;
+        bool                      m_stopping = false;
+        bool                      m_started  = false;
+        uint32_t                  m_workers  = 0;
+        IoPlan                    m_plan;
     };
 }

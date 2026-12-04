@@ -11,9 +11,8 @@
 #include "wxl/host/link/EngineLink.hpp"
 #include "wxl/host/protocol/GxSession.hpp"
 #include "wxl/host/protocol/Protocol.gen.hpp"
+#include "wxl/host/runtime/Scheduler.hpp"
 #include "wxl/host/transport/Atomic.hpp"
-
-#include <TaskScheduler.h>
 
 #include <windows.h>
 
@@ -151,8 +150,7 @@ namespace wxl::host::gateway
     {
         SetThreadDescription(GetCurrentThread(), L"wxl-host-gx-switch");
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-        const bool registeredTaskThread =
-            m_options.taskScheduler ? m_options.taskScheduler->RegisterExternalTaskThread() : false;
+        const bool registeredTaskThread = m_options.scheduler ? m_options.scheduler->RegisterCurrentThread() : false;
         std::stop_callback wake(stop, [this] {
             std::lock_guard guard(m_lock);
             SignalCloseLocked();
@@ -191,10 +189,8 @@ namespace wxl::host::gateway
             if (req.start) RunSession(stop, std::move(req));
         }
 
-        if (registeredTaskThread && m_options.taskScheduler)
-        {
-            m_options.taskScheduler->DeRegisterExternalTaskThread();
-        }
+        if (registeredTaskThread && m_options.scheduler)
+            m_options.scheduler->DeregisterCurrentThread();
     }
 
     void GxSwitchGateway::LogPeriodic() { m_stats->LogPeriodic(m_active); }

@@ -81,7 +81,7 @@ namespace wxl::host::gateway
         m_slots = std::make_unique<plugins::PluginSlots>(m_options.terminalPid, m_api);
         m_stage = std::make_unique<plugins::SettingsStage>();
         if (m_options.clientFiles) m_files = std::make_unique<plugins::FilesService>(m_options.clientFiles);
-        if (m_options.taskScheduler) m_scheduler = std::make_unique<plugins::SchedulerService>(m_options.taskScheduler);
+        if (m_options.scheduler) m_scheduler = std::make_unique<plugins::SchedulerService>(*m_options.scheduler);
     }
 
     void PluginHost::PublishBuiltinServices()

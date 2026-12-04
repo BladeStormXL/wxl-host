@@ -2,17 +2,17 @@
 // * Frustum::FromViewProjection correctness (row-major, D3D [0,1] depth, all 6 planes, edges, behind camera, ortho)
 // * Bit-exact parity across Scalar, SSE2, AVX2, and AVX-512 (guarded by CpuFeatures) over edge sizes and 50,000 AABBs
 // * Visibility flag / layer mask filtering & attached child inheriting root visibility via BoundsSoA
-// * Single-threaded vs enkiTS-parallel CullVisible & multi-frustum CullBatch (main camera + 4 CSM shadow cascades)
-// * 50,000 AABB performance benchmark verifying < 0.3 ms.
+// * 50,000 AABB performance benchmark verifying < 0.3 ms (single-threaded and through the host scheduler table).
+// The parallel parity tests are in CullingParallelTest.cpp.
 
 #include <doctest/doctest.h>
 
+#include "CullingTestSupport.hpp"
 #include "wxl/host/cpu/Features.hpp"
 #include "wxl/host/kernels/Kernels.hpp"
+#include "wxl/host/runtime/Scheduler.hpp"
 #include "wxl/host/world/Culling.hpp"
 #include "wxl/host/world/WorldRegistry.hpp"
-
-#include <TaskScheduler.h>
 
 #include <algorithm>
 #include <array>
@@ -20,132 +20,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace wxl::host::world;
-
-namespace {
-
-    /// Builds a row-major left-handed perspective matrix (+Z forward, D3D [0, 1] depth) for row vectors (clip = p * M).
-    void MakePerspectiveLH(float fovYRad, float aspect, float zn, float zf, float out[16]) noexcept {
-        std::memset(out, 0, sizeof(float) * 16u);
-        const float yScale = 1.0f / std::tan(0.5f * fovYRad);
-        const float xScale = yScale / aspect;
-        out[0]  = xScale;
-        out[5]  = yScale;
-        out[10] = zf / (zf - zn);
-        out[11] = 1.0f;
-        out[14] = (-zn * zf) / (zf - zn);
-    }
-
-    /// Builds a row-major left-handed orthographic matrix (D3D [0, 1] depth) for row vectors (clip = p * M).
-    void MakeOrthoOffCenterLH(float l, float r, float b, float t, float zn, float zf, float out[16]) noexcept {
-        std::memset(out, 0, sizeof(float) * 16u);
-        out[0]  = 2.0f / (r - l);
-        out[5]  = 2.0f / (t - b);
-        out[10] = 1.0f / (zf - zn);
-        out[12] = (l + r) / (l - r);
-        out[13] = (t + b) / (b - t);
-        out[14] = zn / (zn - zf);
-        out[15] = 1.0f;
-    }
-
-    /// Row-major 4x4 multiply: out = a * b.
-    void Mul4x4(const float a[16], const float b[16], float out[16]) noexcept {
-        for (int r = 0; r < 4; ++r) {
-            for (int c = 0; c < 4; ++c) {
-                out[r * 4 + c] = a[r * 4 + 0] * b[0 + c]
-                               + a[r * 4 + 1] * b[4 + c]
-                               + a[r * 4 + 2] * b[8 + c]
-                               + a[r * 4 + 3] * b[12 + c];
-            }
-        }
-    }
-
-    /// Builds a row-major look-at view matrix (left-handed: +Z forward, +Y up) for row vectors.
-    void MakeLookAtLH(const float eye[3], const float at[3], const float up[3], float out[16]) noexcept {
-        auto normalize = [](float v[3]) {
-            const float inv = 1.0f / std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-            v[0] *= inv; v[1] *= inv; v[2] *= inv;
-        };
-        float zAxis[3] = { at[0] - eye[0], at[1] - eye[1], at[2] - eye[2] };
-        normalize(zAxis);
-        float xAxis[3] = {
-            up[1] * zAxis[2] - up[2] * zAxis[1],
-            up[2] * zAxis[0] - up[0] * zAxis[2],
-            up[0] * zAxis[1] - up[1] * zAxis[0],
-        };
-        normalize(xAxis);
-        float yAxis[3] = {
-            zAxis[1] * xAxis[2] - zAxis[2] * xAxis[1],
-            zAxis[2] * xAxis[0] - zAxis[0] * xAxis[2],
-            zAxis[0] * xAxis[1] - zAxis[1] * xAxis[0],
-        };
-
-        out[0]  = xAxis[0]; out[1]  = yAxis[0]; out[2]  = zAxis[0]; out[3]  = 0.0f;
-        out[4]  = xAxis[1]; out[5]  = yAxis[1]; out[6]  = zAxis[1]; out[7]  = 0.0f;
-        out[8]  = xAxis[2]; out[9]  = yAxis[2]; out[10] = zAxis[2]; out[11] = 0.0f;
-        out[12] = -(xAxis[0] * eye[0] + xAxis[1] * eye[1] + xAxis[2] * eye[2]);
-        out[13] = -(yAxis[0] * eye[0] + yAxis[1] * eye[1] + yAxis[2] * eye[2]);
-        out[14] = -(zAxis[0] * eye[0] + zAxis[1] * eye[1] + zAxis[2] * eye[2]);
-        out[15] = 1.0f;
-    }
-
-    BoundsSoA MakeRandomBounds(size_t count, uint32_t seed) {
-        BoundsSoA soa;
-        soa.Reserve(count);
-        std::mt19937 rng(seed);
-        std::uniform_real_distribution<float> xyDist(-400.0f, 400.0f);
-        std::uniform_real_distribution<float> zDist(-100.0f, 500.0f);
-        std::uniform_real_distribution<float> extDist(0.25f, 4.0f);
-
-        for (size_t i = 0; i < count; ++i) {
-            const float cx = xyDist(rng);
-            const float cy = xyDist(rng);
-            const float cz = zDist(rng);
-            const float ex = extDist(rng);
-            const float ey = extDist(rng);
-            const float ez = extDist(rng);
-            WorldBounds wb;
-            wb.min[0] = cx - ex; wb.min[1] = cy - ey; wb.min[2] = cz - ez;
-            wb.max[0] = cx + ex; wb.max[1] = cy + ey; wb.max[2] = cz + ez;
-
-            uint32_t flags = VisibilityBits::Visible;
-            if ((i & 3u) != 0u) flags |= VisibilityBits::ShadowCaster;
-            if ((i & 7u) == 0u) flags |= VisibilityBits::Static;
-            if ((i & 31u) == 0u) flags |= VisibilityBits::Culled;
-            soa.Push(EntityHandle{ static_cast<uint32_t>(i + 1u) }, flags, wb);
-        }
-        return soa;
-    }
-
-    void EnsureBestKernelsSelected() {
-        static const bool initialized = []() {
-            const wxl::host::cpu::Features f = wxl::host::cpu::Detect();
-            wxl::host::kernels::Select(wxl::host::kernels::Request{}, f);
-            return true;
-        }();
-        (void)initialized;
-    }
-
-    bool ContainsEntity(const std::vector<EntityHandle>& list, EntityHandle e) noexcept {
-        for (EntityHandle h : list) {
-            if (h.value == e.value) return true;
-        }
-        return false;
-    }
-
-    bool HandlesEqual(const std::vector<EntityHandle>& a, const std::vector<EntityHandle>& b) noexcept {
-        if (a.size() != b.size()) return false;
-        for (size_t i = 0; i < a.size(); ++i) {
-            if (a[i].value != b[i].value) return false;
-        }
-        return true;
-    }
-
-} // namespace
+using namespace wxl::host::world::testing;
 
 TEST_CASE("Frustum::FromViewProjection accurately culls boxes against all 6 D3D [0,1] planes") {
     EnsureBestKernelsSelected();
@@ -387,69 +267,6 @@ TEST_CASE("Visibility flags filtering and attached child inheritance via BoundsS
     CHECK(shadowRes.visible[0] == visiblePlayer);
 }
 
-TEST_CASE("Parallel CullVisible and multi-frustum CullBatch (main + 4 CSM cascades) match single-threaded results") {
-    EnsureBestKernelsSelected();
-
-    constexpr size_t kCount = 50000u;
-    const BoundsSoA bounds = MakeRandomBounds(kCount, 0xBEEF862u);
-
-    float view[16], proj[16], vp[16];
-    const float eye[3] = { 0.0f, 20.0f, -50.0f };
-    const float at[3]  = { 0.0f,  0.0f, 150.0f };
-    const float up[3]  = { 0.0f,  1.0f,   0.0f };
-    MakeLookAtLH(eye, at, up, view);
-    MakePerspectiveLH(1.1f, 16.0f / 9.0f, 0.5f, 400.0f, proj);
-    Mul4x4(view, proj, vp);
-
-    std::array<CullView, 5> views;
-    views[0].frustum           = Frustum::FromViewProjection(vp, true);
-    views[0].requiredLayerMask = VisibilityBits::Visible;
-    views[0].excludeFlags      = VisibilityBits::Culled;
-
-    // 4 CSM shadow cascades with increasing ortho extents.
-    const float cascadeHalf[4] = { 25.0f, 75.0f, 180.0f, 400.0f };
-    for (int c = 0; c < 4; ++c) {
-        float ortho[16];
-        const float h = cascadeHalf[c];
-        MakeOrthoOffCenterLH(-h, h, -h, h, -100.0f, 450.0f, ortho);
-        views[1 + c].frustum           = Frustum::FromViewProjection(ortho, true);
-        views[1 + c].requiredLayerMask = VisibilityBits::Visible | VisibilityBits::ShadowCaster;
-        views[1 + c].excludeFlags      = VisibilityBits::Culled;
-    }
-
-    enki::TaskScheduler scheduler;
-    scheduler.Initialize();
-
-    // Single-threaded vs parallel CullVisible parity.
-    CullResult stSingle, mtSingle;
-    CullVisible(bounds, views[0].frustum, views[0].requiredLayerMask, views[0].excludeFlags, stSingle);
-    CullVisible(bounds, views[0].frustum, views[0].requiredLayerMask, views[0].excludeFlags, mtSingle, &scheduler, 4096u);
-    REQUIRE(mtSingle.visible.size() == stSingle.visible.size());
-    CHECK(HandlesEqual(mtSingle.visible, stSingle.visible));
-    CHECK(mtSingle.indices == stSingle.indices);
-
-    // Single-threaded vs parallel CullBatch parity against individual CullVisible calls.
-    std::array<CullResult, 5> refBatch, stBatch, mtBatch;
-    for (size_t v = 0; v < views.size(); ++v) {
-        CullVisible(bounds, views[v].frustum, views[v].requiredLayerMask, views[v].excludeFlags, refBatch[v]);
-    }
-    CullBatch(bounds, views, stBatch, nullptr, 4096u);
-    CullBatch(bounds, views, mtBatch, &scheduler, 4096u);
-
-    for (size_t v = 0; v < views.size(); ++v) {
-        INFO("view index: ", v);
-        REQUIRE(stBatch[v].visible.size() == refBatch[v].visible.size());
-        CHECK(HandlesEqual(stBatch[v].visible, refBatch[v].visible));
-        CHECK(stBatch[v].indices == refBatch[v].indices);
-
-        REQUIRE(mtBatch[v].visible.size() == refBatch[v].visible.size());
-        CHECK(HandlesEqual(mtBatch[v].visible, refBatch[v].visible));
-        CHECK(mtBatch[v].indices == refBatch[v].indices);
-    }
-
-    scheduler.WaitforAllAndShutdown();
-}
-
 TEST_CASE("50,000 AABBs frustum culling benchmark (< 0.3 ms target)") {
     EnsureBestKernelsSelected();
 
@@ -507,7 +324,7 @@ TEST_CASE("50,000 AABBs frustum culling benchmark (< 0.3 ms target)") {
         benchRaw("avx512", wxl::host::kernels::TableFor(wxl::host::kernels::Level::Avx512).cullFrustumIndices);
     }
 
-    // 2. High-level CullVisible single-threaded and enkiTS multithreaded.
+    // 2. High-level CullVisible single-threaded and multithreaded through the runtime scheduler's task-set table.
     CullResult stRes, mtRes;
     stRes.Reserve(kCount);
     mtRes.Reserve(kCount);
@@ -522,14 +339,18 @@ TEST_CASE("50,000 AABBs frustum culling benchmark (< 0.3 ms target)") {
     const auto st1 = std::chrono::steady_clock::now();
     const double stMs = std::chrono::duration<double, std::milli>(st1 - st0).count() / static_cast<double>(kIters);
 
-    enki::TaskScheduler scheduler;
-    scheduler.Initialize();
+    wxl::host::runtime::ThreadPlan plan;
+    const unsigned hardware = std::thread::hardware_concurrency();
+    plan.workers            = hardware > 1u ? hardware - 1u : 1u;
+    wxl::host::runtime::Scheduler scheduler;
+    scheduler.Start(plan, wxl::host::runtime::IoPlan{}, 0u);
+    const WXL_HostSchedulerApi* table = scheduler.Table();
     for (int i = 0; i < kWarmup; ++i) {
-        CullVisible(bounds, mainFrustum, VisibilityBits::Visible, VisibilityBits::Culled, mtRes, &scheduler, 4096u);
+        CullVisible(bounds, mainFrustum, VisibilityBits::Visible, VisibilityBits::Culled, mtRes, table, 4096u);
     }
     const auto mt0 = std::chrono::steady_clock::now();
     for (int i = 0; i < kIters; ++i) {
-        CullVisible(bounds, mainFrustum, VisibilityBits::Visible, VisibilityBits::Culled, mtRes, &scheduler, 4096u);
+        CullVisible(bounds, mainFrustum, VisibilityBits::Visible, VisibilityBits::Culled, mtRes, table, 4096u);
     }
     const auto mt1 = std::chrono::steady_clock::now();
     const double mtMs = std::chrono::duration<double, std::milli>(mt1 - mt0).count() / static_cast<double>(kIters);
@@ -558,13 +379,13 @@ TEST_CASE("50,000 AABBs frustum culling benchmark (< 0.3 ms target)") {
     const auto bst1 = std::chrono::steady_clock::now();
     const double batchStMs = std::chrono::duration<double, std::milli>(bst1 - bst0).count() / static_cast<double>(kIters);
 
-    for (int i = 0; i < kWarmup; ++i) CullBatch(bounds, views, batchMt, &scheduler, 4096u);
+    for (int i = 0; i < kWarmup; ++i) CullBatch(bounds, views, batchMt, table, 4096u);
     const auto bmt0 = std::chrono::steady_clock::now();
-    for (int i = 0; i < kIters; ++i) CullBatch(bounds, views, batchMt, &scheduler, 4096u);
+    for (int i = 0; i < kIters; ++i) CullBatch(bounds, views, batchMt, table, 4096u);
     const auto bmt1 = std::chrono::steady_clock::now();
     const double batchMtMs = std::chrono::duration<double, std::milli>(bmt1 - bmt0).count() / static_cast<double>(kIters);
 
-    scheduler.WaitforAllAndShutdown();
+    scheduler.Stop();
 
     std::printf("  CullVisible ST    (50k AABBs, %zu visible): %.4f ms\n", stRes.VisibleCount(), stMs);
     std::printf("  CullVisible MT    (50k AABBs, %zu visible): %.4f ms\n", mtRes.VisibleCount(), mtMs);

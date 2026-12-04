@@ -5,9 +5,9 @@
 #include "wxl/host/animation/M2AnimationSystem.hpp"
 #include "wxl/host/assets/FileSystem.hpp"
 #include "wxl/host/assets/M2Asset.hpp"
+#include "wxl/host/runtime/Scheduler.hpp"
 
-#include <TaskScheduler.h>
-
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -18,6 +18,8 @@
 
 using namespace wxl::host::animation;
 using namespace wxl::host::assets;
+
+namespace rt = wxl::host::runtime;
 
 namespace {
 
@@ -103,23 +105,83 @@ TEST_CASE("M2AnimationSystem: 1,000-instance MT vs ST bit-for-bit determinism & 
 
     std::vector<BoneMat3x4> stCopy(stRes.boneArena.begin(), stRes.boneArena.end());
 
-    // 2. Multi-threaded enki::TaskScheduler evaluation
-    enki::TaskScheduler scheduler;
-    scheduler.Initialize(4u);
+    // 2. Multi-threaded evaluation through the runtime scheduler's task-set table
+    rt::ThreadPlan plan;
+    plan.workers = 3u;
+    rt::Scheduler scheduler;
+    scheduler.Start(plan, rt::IoPlan{}, 0u);
 
     M2AnimationSystem     mtSys;
     const auto            t0    = std::chrono::steady_clock::now();
-    const AnimBatchResult mtRes = mtSys.EvaluateBatch(jobs, params, &scheduler);
+    const AnimBatchResult mtRes = mtSys.EvaluateBatch(jobs, params, scheduler.Table());
     const double          mtMs  = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    scheduler.WaitforAllAndShutdown();
+    scheduler.Stop();
 
     REQUIRE(mtRes.totalBones == stCopy.size());
     REQUIRE(mtRes.evaluatedCount == kInstances);
     CHECK(std::memcmp(mtRes.boneArena.data(), stCopy.data(), stCopy.size() * sizeof(BoneMat3x4)) == 0);
 
-    std::printf("[M2AnimationTest] 1,000 instances (%u bones) MT enkiTS evaluated in %.2f ms (bit-exact vs ST)\n",
+    std::printf("[M2AnimationTest] 1,000 instances (%u bones) MT task-set table evaluated in %.2f ms (bit-exact vs ST)\n",
                 mtRes.totalBones, mtMs);
     std::fflush(stdout);
+}
+
+TEST_CASE("M2AnimationSystem: the same batches with a task-set table, with a stopped table and with null") {
+    const M2ModelData model = BuildChainModel(24u);
+
+    constexpr uint32_t   kJobs = 96u;
+    std::vector<AnimJob> jobs(kJobs);
+    for (uint32_t i = 0u; i < kJobs; ++i) {
+        jobs[i].slotId         = i;
+        jobs[i].model          = &model;
+        jobs[i].distanceSq     = static_cast<float>(i % 4u) * 40.0f * 40.0f;  // the three LOD rates
+        jobs[i].enableWindSway = (i % 3u) == 0u;
+    }
+
+    AnimBatchParams params;
+    params.enableLodThrottling = true;
+    params.wind.strength       = 0.5f;
+    params.wind.timeSec        = 0.75f;
+
+    auto sameResult = [](const AnimBatchResult& a, const AnimBatchResult& b) {
+        return a.totalBones == b.totalBones && a.evaluatedCount == b.evaluatedCount && a.cachedCount == b.cachedCount &&
+               a.boneArena.size() == b.boneArena.size() &&
+               std::memcmp(a.boneArena.data(), b.boneArena.data(), a.boneArena.size() * sizeof(BoneMat3x4)) == 0 &&
+               std::equal(a.jobBoneOffsets.begin(), a.jobBoneOffsets.end(), b.jobBoneOffsets.begin(), b.jobBoneOffsets.end());
+    };
+    auto setFrame = [&](uint64_t frame) {
+        params.frameIndex = frame;
+        for (uint32_t i = 0u; i < kJobs; ++i) jobs[i].anim.timeMs = static_cast<uint32_t>((i * 13u + frame * 50u) % 1000u);
+    };
+
+    rt::ThreadPlan plan;
+    plan.workers = 3u;
+    rt::Scheduler scheduler;
+    scheduler.Start(plan, rt::IoPlan{}, 0u);
+    const WXL_HostSchedulerApi* table = scheduler.Table();
+    REQUIRE(table != nullptr);
+    REQUIRE(table->GetWorkerCount() == 3u);
+
+    // The poses cached from one frame to the next (LOD throttling) agree as well.
+    M2AnimationSystem withNull;
+    M2AnimationSystem withTable;
+    for (uint64_t frame = 0u; frame < 6u; ++frame) {
+        setFrame(frame);
+        const AnimBatchResult viaNull  = withNull.EvaluateBatch(jobs, params, nullptr);
+        const AnimBatchResult viaTable = withTable.EvaluateBatch(jobs, params, table);
+        INFO("frame ", frame);
+        CHECK(viaTable.totalBones == 24u * kJobs);
+        CHECK(sameResult(viaNull, viaTable));
+    }
+
+    // A table of a scheduler that stopped has no workers: the batch runs on the calling thread, with the same result.
+    scheduler.Stop();
+    CHECK(table->GetWorkerCount() == 0u);
+    setFrame(0u);
+    M2AnimationSystem freshNull;
+    M2AnimationSystem afterStop;
+    const AnimBatchResult viaNull = freshNull.EvaluateBatch(jobs, params, nullptr);
+    CHECK(sameResult(viaNull, afterStop.EvaluateBatch(jobs, params, table)));
 }
 
 TEST_CASE("M2AnimationSystem: Distance-based Animation LOD throttling (rate 1 / 2 / 4) & pose caching") {

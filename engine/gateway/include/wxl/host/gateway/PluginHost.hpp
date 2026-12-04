@@ -24,11 +24,6 @@
 #include <unordered_map>
 #include <vector>
 
-namespace enki
-{
-    class TaskScheduler;
-}
-
 namespace wxl::host::assets
 {
     class ClientFiles;
@@ -37,6 +32,11 @@ namespace wxl::host::assets
 namespace wxl::host::link
 {
     class EngineLink;
+}
+
+namespace wxl::host::runtime
+{
+    class Scheduler;
 }
 
 namespace wxl::host::transport
@@ -62,9 +62,9 @@ namespace wxl::host::gateway
         std::filesystem::path gameDir;
         std::filesystem::path logPath;
         uint32_t              terminalPid = 0;
-        /// The host's own task scheduler. Plugins never see it: they reach it through the scheduler service. Without
-        /// it the scheduler service is not published.
-        enki::TaskScheduler* taskScheduler = nullptr;
+        /// The engine's scheduler, started. Plugins never see it: they reach its task-set table through the scheduler
+        /// service, which adds their dedicated threads. Without it the scheduler service is not published.
+        runtime::Scheduler* scheduler = nullptr;
         /// Holds the client's file chain once the files gateway published it. Without it the files service is not
         /// published.
         std::shared_ptr<std::atomic<assets::ClientFiles*>> clientFiles;

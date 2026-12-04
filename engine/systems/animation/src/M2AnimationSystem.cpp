@@ -2,7 +2,7 @@
 
 #include "wxl/host/animation/M2AnimationSystem.hpp"
 
-#include <TaskScheduler.h>
+#include "wxl/HostPluginApi.h"
 
 #include <algorithm>
 #include <cstring>
@@ -29,20 +29,6 @@ namespace wxl::host::animation {
             const uint32_t mask = rate - 1u; // 1 for rate 2, 3 for rate 4
             return ((frameIndex + static_cast<uint64_t>(slotId)) & mask) == 0u;
         }
-
-        struct BatchTask final : enki::ITaskSet {
-            using RangeFn = void (*)(void* ctx, uint32_t start, uint32_t end);
-
-            RangeFn fn  = nullptr;
-            void*   ctx = nullptr;
-
-            BatchTask(uint32_t count, uint32_t minRange, RangeFn f, void* c)
-                : enki::ITaskSet(count, minRange), fn(f), ctx(c) {}
-
-            void ExecuteRange(enki::TaskSetPartition range, uint32_t /*threadnum*/) override {
-                fn(ctx, range.start, range.end);
-            }
-        };
 
     } // namespace
 
@@ -124,7 +110,7 @@ namespace wxl::host::animation {
 
     AnimBatchResult M2AnimationSystem::EvaluateBatch(std::span<const AnimJob> jobs,
                                                      const AnimBatchParams& params,
-                                                     enki::TaskScheduler* scheduler) {
+                                                     const WXL_HostSchedulerApi* scheduler) {
         AnimBatchResult result{};
         const uint32_t  jobCount = static_cast<uint32_t>(jobs.size());
         m_prepared.clear();
@@ -206,24 +192,28 @@ namespace wxl::host::animation {
         m_boneArena.resize(totalBones);
 
         const uint32_t threshold = (std::max)(params.parallelThreshold, 1u);
-        if (scheduler != nullptr && jobCount >= threshold && scheduler->GetNumTaskThreads() > 1u) {
+        // The workers and the calling thread, which helps while it waits, share the ranges.
+        const uint32_t workers = scheduler != nullptr ? scheduler->GetWorkerCount() : 0u;
+        WXL_HostTaskSet* set = nullptr;
+        if (workers > 0u && jobCount >= threshold) {
             struct DispatchCtx {
                 M2AnimationSystem*       self;
                 std::span<const AnimJob> jobs;
                 const AnimBatchParams*   params;
-            };
-            DispatchCtx ctx{ this, jobs, &params };
-            const uint32_t minRange = (std::max)(1u, (std::min)(16u, jobCount / (scheduler->GetNumTaskThreads() * 2u)));
-            BatchTask task(
-                jobCount, minRange,
-                [](void* raw, uint32_t s, uint32_t e) {
+
+                static void __cdecl Run(void* raw, uint32_t start, uint32_t end, uint32_t /*threadIndex*/) {
                     auto* c = static_cast<DispatchCtx*>(raw);
-                    c->self->ExecuteJobRange(c->jobs, *c->params, s, e);
-                },
-                &ctx);
-            scheduler->AddTaskSetToPipe(&task);
-            scheduler->WaitforTask(&task);
-        } else {
+                    c->self->ExecuteJobRange(c->jobs, *c->params, start, end);
+                }
+            };
+            DispatchCtx    ctx{ this, jobs, &params };
+            const uint32_t minRange = (std::max)(1u, (std::min)(16u, jobCount / ((workers + 1u) * 2u)));
+            set = scheduler->Submit(&DispatchCtx::Run, &ctx, jobCount, minRange);
+            if (set != nullptr) {
+                scheduler->Wait(set);
+            }
+        }
+        if (set == nullptr) {
             ExecuteJobRange(jobs, params, 0u, jobCount);
         }
 

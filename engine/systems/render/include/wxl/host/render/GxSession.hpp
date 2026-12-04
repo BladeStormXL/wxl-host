@@ -16,9 +16,7 @@
 #include "wxl/host/render/SharedImage.hpp"
 #include "wxl/host/render/base/Result.hpp"
 
-namespace enki {
-    class TaskScheduler;
-}
+struct WXL_HostSchedulerApi;
 
 namespace wxl::host::render::legacy {
     class Dx9ShaderLibrary;
@@ -65,9 +63,10 @@ namespace wxl::host::render {
         /// their name. Null: every native pass is skipped (and said so).
         std::shared_ptr<native::Registry> nativePrograms;
 
-        /// Optional enkiTS task scheduler for multithreaded M2 animation evaluation.
-        /// The calling session thread must be registered with enkiTS before drawing.
-        enki::TaskScheduler* taskScheduler = nullptr;
+        /// Optional host scheduler table (the task sets of WXL_HostSchedulerApi) for multithreaded M2 animation
+        /// evaluation and culling. The table registers the calling session thread with the scheduler on first use.
+        /// Null: the work runs on the session thread. The table must outlive the session.
+        const WXL_HostSchedulerApi* taskScheduler = nullptr;
     };
 
     /// One native program's figures in a frame: the passes recorded (and the host's time recording them), and

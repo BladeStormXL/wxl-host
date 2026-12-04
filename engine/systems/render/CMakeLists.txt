@@ -246,7 +246,7 @@ wxl_host_add_test(wxl-host-render-m2-gpu-tests
         ${wxl_host_render_tests}/M2StateSyncGpuTest.cpp
         ${wxl_host_render_tests}/M2CharacterGpuTest.cpp
         ${wxl_host_render_tests}/M2MaterialsTranspGpuTest.cpp
-    LINK wxl-host-render-m2 wxl-host-dep-doctest)
+    LINK wxl-host-render-m2 wxl-host-runtime wxl-host-dep-doctest)
 
 wxl_host_add_test(wxl-host-render-gpu-tests SOURCES ${wxl_host_render_tests}/CoreGpuTest.cpp LINK wxl-host-render-core wxl-host-dep-doctest wxl-host-dep-vma)
 wxl_host_add_hlsl(wxl-host-render-gpu-tests SOURCE ${wxl_host_render_tests}/Triangle.hlsl ENTRY VsMain STAGE vs NAME kTriangleVs)

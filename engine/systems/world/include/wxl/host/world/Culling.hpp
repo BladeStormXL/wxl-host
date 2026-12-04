@@ -2,7 +2,7 @@
 // extracts 6 world-space frustum planes from row-major D3D [0,1] view-projection matrices
 // (matching WorldRegistry and NativeInterface.h: clip = rowVec * viewProj), dispatches
 // AABB-vs-6-planes tests through wxl::host::kernels (SSE2 / AVX2 / AVX-512), filters by visibility
-// flags, and supports single-threaded and enkiTS-parallel chunked execution as well as
+// flags, and supports single-threaded and parallel chunked execution (the host scheduler table) as well as
 // multi-frustum batches (main camera + N CSM shadow cascades).
 //
 // Note: BoundsSoA contains root entities only. Attached children inherit visibility
@@ -18,9 +18,7 @@
 #include "wxl/host/world/Components.hpp"
 #include "wxl/host/world/Entity.hpp"
 
-namespace enki {
-    class TaskScheduler;
-}
+struct WXL_HostSchedulerApi;
 
 namespace wxl::host::world {
 
@@ -97,25 +95,25 @@ namespace wxl::host::world {
                      uint32_t excludeFlags,
                      CullResult& out);
 
-    /// Parallel chunked frustum cull using enkiTS. Preserves deterministic BoundsSoA index order.
-    /// Falls back cleanly to single-threaded execution when @p scheduler is null or @p bounds.Count()
-    /// is below @p minChunkSize.
+    /// Parallel chunked frustum cull over the host scheduler's task sets. Preserves deterministic BoundsSoA index order.
+    /// Falls back cleanly to single-threaded execution when @p scheduler is null or has no workers, or when
+    /// @p bounds.Count() is below @p minChunkSize.
     void CullVisible(const BoundsSoA& bounds,
                      const Frustum& frustum,
                      uint32_t requiredLayerMask,
                      uint32_t excludeFlags,
                      CullResult& out,
-                     enki::TaskScheduler* scheduler,
+                     const WXL_HostSchedulerApi* scheduler,
                      uint32_t minChunkSize = 4096u);
 
     /// Multi-frustum batch cull (e.g., main camera + N shadow cascades) scanning BoundsSoA in L1/L2-friendly
     /// tiles so bounds stay hot in cache across all views.
     /// @p outResults must have the same size as @p views.
-    /// Optional @p scheduler parallelizes across tiles when non-null.
+    /// Optional @p scheduler parallelizes across tiles when non-null and it has workers.
     void CullBatch(const BoundsSoA& bounds,
                    std::span<const CullView> views,
                    std::span<CullResult> outResults,
-                   enki::TaskScheduler* scheduler = nullptr,
+                   const WXL_HostSchedulerApi* scheduler = nullptr,
                    uint32_t tileSize = 4096u);
 
 } // namespace wxl::host::world

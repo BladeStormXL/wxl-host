@@ -27,6 +27,7 @@ add_test(NAME wxl-host-link-${WXL_HOST_ARCH} COMMAND wxl-host-link-${WXL_HOST_AR
 if(WXL_HOST_ARCH STREQUAL "x64")
     add_dependencies(wxl-host-link-${WXL_HOST_ARCH} wxl-host64)
     wxl_host_add_test(wxl-host-engine-plan SOURCES engine/PlanTest.cpp LINK wxl-host-runtime wxl-host-dep-doctest)
+    wxl_host_add_test(wxl-host-task-table SOURCES engine/TaskTableTest.cpp LINK wxl-host-runtime wxl-host-dep-doctest)
     wxl_host_add_test(wxl-host-foundation-tests SOURCES engine/AtomicFileTest.cpp LINK wxl-host-foundation wxl-host-dep-doctest)
 
     add_library(wxl-host-sample-plugin64 SHARED engine/SampleHostPlugin.cpp)

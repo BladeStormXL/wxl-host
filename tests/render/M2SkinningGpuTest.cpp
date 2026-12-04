@@ -2,7 +2,7 @@
 // Verifies:
 //   1. An 80-bone animated M2 model (exceeding the legacy 64/75-bone DX9 cap) loads with GpuM2Model::isAnimated == true.
 //   2. Multi-bone weighted GPU skinning (50% bone 78 + 50% bone 79 via BDA BoneMat3x4[]) shifts rendered pixels from
-//      x = 0.0 (at t = 0 ms) to x = +1.0 (at t = 500 ms) using enki::TaskScheduler multithreaded evaluation.
+//      x = 0.0 (at t = 0 ms) to x = +1.0 (at t = 500 ms) using the runtime scheduler's task-set table.
 //   3. Zero Vulkan validation layer errors or warnings.
 
 #include <doctest/doctest.h>
@@ -15,8 +15,8 @@
 #include "wxl/host/render/core/Frames.hpp"
 #include "wxl/host/render/m2/M2AssetCache.hpp"
 #include "wxl/host/render/m2/M2Renderer.hpp"
+#include "wxl/host/runtime/Scheduler.hpp"
 
-#include <TaskScheduler.h>
 #include <ankerl/unordered_dense.h>
 
 #include <chrono>
@@ -317,8 +317,10 @@ TEST_CASE("M2Renderer Vulkan 1.3 GPU skinning: 80-bone (>64 cap) animated mesh r
     PackNativeM2Matrix(c44, rec);
     renderer.UpsertInstances({ &rec, 1u });
 
-    enki::TaskScheduler sched;
-    sched.Initialize(2u);
+    wxl::host::runtime::ThreadPlan plan;
+    plan.workers = 1u;
+    wxl::host::runtime::Scheduler sched;
+    sched.Start(plan, wxl::host::runtime::IoPlan{}, 0u);
 
     auto renderAtTime = [&](uint32_t timeMs, uint64_t frameSerial, bool doUpload, uint8_t& outC32, uint8_t& outC48) {
         core::FrameSlot* slot = frames.Begin();
@@ -355,7 +357,7 @@ TEST_CASE("M2Renderer Vulkan 1.3 GPU skinning: 80-bone (>64 cap) animated mesh r
         ctx.proj[0]       = 0.5f; ctx.proj[5] = 0.5f; ctx.proj[10] = 0.1f; ctx.proj[15] = 1.0f; // ortho [-2,2]
         ctx.flipClipY     = true;
         ctx.frameSerial   = frameSerial;
-        ctx.scheduler     = &sched;
+        ctx.scheduler     = sched.Table();
         ctx.animTimeMs    = timeMs;
         ctx.enableAnimLod = false;
 
@@ -392,7 +394,7 @@ TEST_CASE("M2Renderer Vulkan 1.3 GPU skinning: 80-bone (>64 cap) animated mesh r
     CHECK(g32 == 0u);
     CHECK(g48 > 180u);
 
-    sched.WaitforAllAndShutdown();
+    sched.Stop();
     renderer.Shutdown(&frames);
     cache.Shutdown(&frames);
     REQUIRE(frames.WaitIdle());

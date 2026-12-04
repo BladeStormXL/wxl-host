@@ -43,11 +43,6 @@
 #include <string>
 #include <thread>
 
-namespace enki
-{
-    class TaskScheduler;
-}
-
 namespace wxl::host::link
 {
     class EngineLink;
@@ -66,6 +61,11 @@ namespace wxl::host::render::legacy
 namespace wxl::host::render::native
 {
     class Registry;
+}
+
+namespace wxl::host::runtime
+{
+    class Scheduler;
 }
 
 namespace wxl::host::gateway
@@ -93,8 +93,9 @@ namespace wxl::host::gateway
         /// --gpu-trail 0|1|2|3 (the terminal's Render.SwitchGpuTrail): how far the GPU got, kept for a lost
         /// device's report (render::GxSessionDesc::gpuTrail).
         uint32_t gpuTrail = 1;
-        /// The engine's enkiTS task scheduler, for multithreaded M2 model animation on the switch thread.
-        enki::TaskScheduler* taskScheduler = nullptr;
+        /// The engine's scheduler: the switch thread registers with it, and the render session runs its parallel work
+        /// (M2 model animation, culling) through its task-set table. Null: that work runs on the switch thread.
+        runtime::Scheduler* scheduler = nullptr;
     };
 
     class GxSwitchGateway

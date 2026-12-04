@@ -374,7 +374,7 @@ static int Run(int argc, wchar_t** argv)
                 pluginOptions.gameDir = pluginOptions.logPath.parent_path().parent_path();
         }
         pluginOptions.terminalPid   = terminalPid;
-        pluginOptions.taskScheduler = &scheduler.Tasks();
+        pluginOptions.scheduler     = &scheduler;
         pluginOptions.clientFiles   = nativeChain;
     }
     gateway::PluginHost pluginHost(link, std::move(pluginOptions));

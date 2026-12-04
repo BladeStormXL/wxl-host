@@ -1,6 +1,7 @@
 /// High-throughput multithreaded M2 animation batch evaluator.
-/// Dispatches across enki::TaskScheduler workers with zero locks inside worker threads via precomputed
-/// prefix-sum bone arena offsets, distance-based Animation LOD throttling, and persistent per-slot pose caching.
+/// Dispatches across the host scheduler's workers (WXL_HostSchedulerApi) with zero locks inside worker threads via
+/// precomputed prefix-sum bone arena offsets, distance-based Animation LOD throttling, and persistent per-slot pose
+/// caching.
 
 #ifndef WXL_HOST_ANIMATION_M2ANIMATIONSYSTEM_HPP
 #define WXL_HOST_ANIMATION_M2ANIMATIONSYSTEM_HPP
@@ -15,9 +16,7 @@
 #include <span>
 #include <vector>
 
-namespace enki {
-    class TaskScheduler;
-}
+struct WXL_HostSchedulerApi;
 
 namespace wxl::host::animation {
 
@@ -50,7 +49,7 @@ namespace wxl::host::animation {
         WindParams wind;
         uint64_t   frameIndex          = 0u;
         bool       enableLodThrottling = true;
-        uint32_t   parallelThreshold   = 8u; ///< Minimum job count to dispatch on enki::TaskScheduler
+        uint32_t   parallelThreshold   = 8u; ///< Minimum job count to dispatch on the host scheduler
     };
 
     /// Output view referencing M2AnimationSystem's flat contiguous GPU bone arena (valid until next EvaluateBatch).
@@ -75,11 +74,12 @@ namespace wxl::host::animation {
         M2AnimationSystem& operator=(const M2AnimationSystem&) = delete;
 
         /// Evaluates all jobs in @p jobs into a single flat BoneMat3x4 arena.
-        /// Uses @p scheduler (enki::TaskSet) when non-null and jobs.size() >= params.parallelThreshold;
-        /// automatically falls back to deterministic single-threaded execution otherwise.
+        /// Submits the ranges as one task set through @p scheduler when it is non-null, has workers and
+        /// jobs.size() >= params.parallelThreshold; runs them on the calling thread otherwise (also when the
+        /// scheduler refuses the set). The result is the same either way.
         AnimBatchResult EvaluateBatch(std::span<const AnimJob> jobs,
                                       const AnimBatchParams& params,
-                                      enki::TaskScheduler* scheduler = nullptr);
+                                      const WXL_HostSchedulerApi* scheduler = nullptr);
 
         /// Removes cached pose for a deactivated instance slot.
         void EvictSlot(uint32_t slotId) noexcept;

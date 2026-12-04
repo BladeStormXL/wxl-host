@@ -3,9 +3,11 @@
 // through a C table, and the dedicated threads the host creates, owns and joins for them. No C++ type of the scheduler
 // crosses the plugin boundary: a task set is a function pointer, a user pointer and a size.
 //
-// The calling thread of Submit and Wait is registered with the scheduler on first use (a slot among
-// PluginHost::kTaskThreads), and deregistered when it ends. A dedicated thread is owned by the plugin whose module
-// holds its body, found from the body's address, since a service table carries no caller identity.
+// The task-set entries of the table are the engine's own (runtime::Scheduler::Table): the plugins and the engine's
+// libraries share one task-set table. The calling thread of Submit and Wait is registered with the scheduler on first
+// use (a slot among PluginHost::kTaskThreads), and deregistered when it ends. This service adds the thread entries: a
+// dedicated thread is owned by the plugin whose module holds its body, found from the body's address, since a service
+// table carries no caller identity.
 
 #pragma once
 
@@ -14,24 +16,23 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <unordered_set>
 #include <vector>
 
-namespace enki
+namespace wxl::host::runtime
 {
-    class TaskScheduler;
+    class Scheduler;
 }
 
 namespace wxl::host::gateway::plugins
 {
-    class TaskSet;
     class DedicatedThread;
 
     class SchedulerService
     {
     public:
-        /// `tasks` is the host's scheduler; it must outlive the service.
-        explicit SchedulerService(enki::TaskScheduler* tasks);
+        /// `scheduler` is the engine's scheduler, started; it must outlive the service. The table takes its task-set
+        /// entries from the scheduler's table.
+        explicit SchedulerService(runtime::Scheduler& scheduler);
         ~SchedulerService();
         SchedulerService(const SchedulerService&)            = delete;
         SchedulerService& operator=(const SchedulerService&) = delete;
@@ -43,31 +44,21 @@ namespace wxl::host::gateway::plugins
         /// before the plugin's OnStop, and again after it for the threads OnStop itself started; also when a load fails.
         void StopThreadsOf(void* module);
 
-        /// Waits for the task sets that plugins left pending and releases them, then refuses new work. Called once
-        /// the plugins stopped, before their modules are unloaded.
-        void Drain();
+        /// Waits for the task sets whose body lives in one of `modules` (the sets plugins left pending) and releases
+        /// them, then refuses new dedicated threads. Called once the plugins stopped, before their modules are unloaded.
+        void Drain(const std::vector<void*>& modules);
 
-        /// Joins the dedicated threads still running and stops registering calling threads (before the scheduler
-        /// itself stops).
+        /// Joins the dedicated threads still running (before the scheduler itself stops).
         void Shutdown();
 
     private:
-        static uint32_t __cdecl         GetWorkerCount();
-        static uint32_t __cdecl         GetThreadCount();
-        static WXL_HostTaskSet* __cdecl Submit(WXL_HostTaskFn fn, void* user, uint32_t setSize, uint32_t minRange);
-        static int __cdecl              IsComplete(const WXL_HostTaskSet* set);
-        static void __cdecl             Wait(WXL_HostTaskSet* set);
-        static WXL_HostThread* __cdecl  StartThread(const WXL_HostThreadDesc* desc);
-        static int __cdecl              ShouldStop(const WXL_HostThread* thread);
-        static void __cdecl             StopThread(WXL_HostThread* thread);
+        static WXL_HostThread* __cdecl StartThread(const WXL_HostThreadDesc* desc);
+        static int __cdecl             ShouldStop(const WXL_HostThread* thread);
+        static void __cdecl            StopThread(WXL_HostThread* thread);
 
-        /// True when the calling thread may use the scheduler (registering it when needed).
-        bool EnsureRegistered();
-
-        enki::TaskScheduler*                          m_tasks;
+        runtime::Scheduler&                           m_scheduler;
         WXL_HostSchedulerApi                          m_table{};
         std::mutex                                    m_lock;
-        std::unordered_set<TaskSet*>                  m_sets;
         std::vector<std::unique_ptr<DedicatedThread>> m_threads;
         bool                                          m_stopping = false;
     };

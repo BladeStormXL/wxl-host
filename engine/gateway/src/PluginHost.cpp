@@ -337,7 +337,12 @@ namespace wxl::host::gateway
             if (m_scheduler) m_scheduler->StopThreadsOf(it->module);  // a thread OnStop started
             m_slots->Release(it->slot);
         }
-        if (m_scheduler) m_scheduler->Drain();
+        if (m_scheduler)
+        {
+            std::vector<void*> modules;
+            for (const LoadedPlugin& plugin : plugins) modules.push_back(plugin.module);
+            m_scheduler->Drain(modules);
+        }
         for (auto it = plugins.rbegin(); it != plugins.rend(); ++it)
             if (it->module) FreeLibrary(static_cast<HMODULE>(it->module));
         if (m_scheduler) m_scheduler->Shutdown();

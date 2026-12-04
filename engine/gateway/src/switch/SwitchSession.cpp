@@ -21,6 +21,7 @@
 #include "wxl/host/protocol/TimingSample.hpp"
 #include "wxl/host/render/GxSession.hpp"
 #include "wxl/host/render/legacy/Dx9ShaderLibrary.hpp"
+#include "wxl/host/runtime/Scheduler.hpp"
 #include "wxl/host/transport/Atomic.hpp"
 
 #include <windows.h>
@@ -218,7 +219,7 @@ namespace wxl::host::gateway
         desc.nativePrograms    = m_options.nativePrograms;
         desc.systemTexelStaging = m_options.systemTexelStaging;
         desc.gpuTrail           = m_options.gpuTrail;
-        desc.taskScheduler      = m_options.taskScheduler;
+        desc.taskScheduler      = m_options.scheduler ? m_options.scheduler->Table() : nullptr;
         req.handle0            = 0;
         req.handle1            = 0;  // the import closes both NT handles, whether it succeeds or not
         auto sessRes           = render::GxSession::Create(*s->context, desc);

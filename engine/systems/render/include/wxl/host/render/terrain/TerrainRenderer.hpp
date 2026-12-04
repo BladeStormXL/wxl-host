@@ -27,9 +27,7 @@
 #include "wxl/host/world/AdtTile.hpp"
 #include "wxl/host/world/Culling.hpp"
 
-namespace enki {
-    class TaskScheduler;
-}
+struct WXL_HostSchedulerApi;
 
 namespace wxl::host::render::terrain {
 
@@ -207,8 +205,8 @@ namespace wxl::host::render::terrain {
 
         /// Optional Clustered Forward+ LightGrid for GPU point-light evaluation on terrain.
         const frame::LightGrid* lightGrid = nullptr;
-        /// Optional enkiTS TaskScheduler for parallel culling.
-        enki::TaskScheduler* scheduler = nullptr;
+        /// Optional host scheduler table for parallel culling.
+        const WXL_HostSchedulerApi* scheduler = nullptr;
     };
 
     /// CPU/GPU culling and draw statistics recorded by the most recent Terrain pass execution.

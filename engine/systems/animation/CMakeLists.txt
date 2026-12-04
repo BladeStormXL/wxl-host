@@ -2,7 +2,7 @@
 # Pure CPU (zero Vulkan/render dependency): M2 math & GPU BoneMat3x4 ABI, track evaluation (inline & external .anim,
 # global sequences, alias resolution, smoothstep cross-fades), full unlimited-bone skeleton hierarchy solver
 # (IgnoreParent*, Spherical/Cylindrical billboards, FaceBones/Follow overrides, procedural wind sway),
-# PFDC physics/pendulum chain solver, and lock-free enkiTS batch animation system with distance LOD throttling.
+# PFDC physics/pendulum chain solver, and lock-free batch animation system over the host scheduler table with distance LOD throttling.
 
 wxl_host_add_library(wxl-host-animation
     SOURCES
@@ -13,8 +13,8 @@ wxl_host_add_library(wxl-host-animation
         src/M2AnimationSystem.cpp
     LINK
         wxl-host-assets
-        wxl-host-dep-enkits
-        wxl-host-dep-unordered-dense)
+        wxl-host-dep-unordered-dense
+        wxl-host-protocol)
 target_compile_definitions(wxl-host-animation PRIVATE UNICODE _UNICODE)
 
 wxl_host_add_test(wxl-host-animation-tests
@@ -23,5 +23,6 @@ wxl_host_add_test(wxl-host-animation-tests
         ${PROJECT_SOURCE_DIR}/tests/animation/M2AnimationBatchTest.cpp
     LINK
         wxl-host-animation
+        wxl-host-runtime
         wxl-host-dep-doctest)
 target_compile_definitions(wxl-host-animation-tests PRIVATE UNICODE _UNICODE)

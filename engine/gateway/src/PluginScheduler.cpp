@@ -4,10 +4,9 @@
 #include "PluginScheduler.hpp"
 
 #include "PluginText.hpp"
+#include "wxl/host/runtime/Scheduler.hpp"
 
 #include <windows.h>
-
-#include <TaskScheduler.h>
 
 #include <algorithm>
 #include <atomic>
@@ -17,22 +16,6 @@
 
 namespace wxl::host::gateway::plugins
 {
-    /// A task set submitted by a plugin: the scheduler's range splitting over the plugin's function.
-    class TaskSet final : public enki::ITaskSet
-    {
-    public:
-        TaskSet(WXL_HostTaskFn fn, void* user, uint32_t setSize, uint32_t minRange)
-            : enki::ITaskSet(setSize, minRange), m_fn(fn), m_user(user)
-        {
-        }
-
-        void ExecuteRange(enki::TaskSetPartition range, uint32_t threadNum) override { m_fn(m_user, range.start, range.end, threadNum); }
-
-    private:
-        WXL_HostTaskFn m_fn;
-        void*          m_user;
-    };
-
     /// A dedicated thread: the host's std::thread around the plugin's body.
     class DedicatedThread
     {
@@ -82,20 +65,6 @@ namespace wxl::host::gateway::plugins
         /// The service behind the C table (one host per process).
         std::atomic<SchedulerService*> g_active{ nullptr };
 
-        /// False once the host's scheduler is going away: a thread that ends then leaves its registration alone.
-        std::atomic<bool> g_registrationsLive{ false };
-
-        /// Deregisters a thread that EnsureRegistered registered, when the thread ends.
-        struct ThreadRegistration
-        {
-            enki::TaskScheduler* scheduler = nullptr;
-
-            ~ThreadRegistration()
-            {
-                if (scheduler && g_registrationsLive.load(std::memory_order_acquire)) scheduler->DeRegisterExternalTaskThread();
-            }
-        };
-
         /// The module that holds an address (a plugin's thread body), or null.
         void* ModuleOf(const void* address)
         {
@@ -105,32 +74,21 @@ namespace wxl::host::gateway::plugins
                 return nullptr;
             return module;
         }
-
-        void WaitUntilComplete(enki::TaskScheduler* tasks, bool registered, TaskSet& set)
-        {
-            if (set.GetIsComplete()) return;
-            if (registered)
-            {
-                tasks->WaitforTask(&set);
-                return;
-            }
-            while (!set.GetIsComplete()) Sleep(1);
-        }
     }
 
-    SchedulerService::SchedulerService(enki::TaskScheduler* tasks) : m_tasks(tasks)
+    SchedulerService::SchedulerService(runtime::Scheduler& scheduler) : m_scheduler(scheduler)
     {
-        m_table.structSize     = sizeof(m_table);
-        m_table.apiVersion     = WXL_HOST_SCHEDULER_API_VERSION;
-        m_table.GetWorkerCount = &SchedulerService::GetWorkerCount;
-        m_table.GetThreadCount = &SchedulerService::GetThreadCount;
-        m_table.Submit         = &SchedulerService::Submit;
-        m_table.IsComplete     = &SchedulerService::IsComplete;
-        m_table.Wait           = &SchedulerService::Wait;
-        m_table.StartThread    = &SchedulerService::StartThread;
-        m_table.ShouldStop     = &SchedulerService::ShouldStop;
-        m_table.StopThread     = &SchedulerService::StopThread;
-        g_registrationsLive.store(true, std::memory_order_release);
+        const WXL_HostSchedulerApi& tasks = *scheduler.Table();
+        m_table.structSize                = sizeof(m_table);
+        m_table.apiVersion                = WXL_HOST_SCHEDULER_API_VERSION;
+        m_table.GetWorkerCount            = tasks.GetWorkerCount;
+        m_table.GetThreadCount            = tasks.GetThreadCount;
+        m_table.Submit                    = tasks.Submit;
+        m_table.IsComplete                = tasks.IsComplete;
+        m_table.Wait                      = tasks.Wait;
+        m_table.StartThread               = &SchedulerService::StartThread;
+        m_table.ShouldStop                = &SchedulerService::ShouldStop;
+        m_table.StopThread                = &SchedulerService::StopThread;
         g_active.store(this, std::memory_order_release);
     }
 
@@ -139,16 +97,6 @@ namespace wxl::host::gateway::plugins
         Shutdown();
         SchedulerService* self = this;
         g_active.compare_exchange_strong(self, nullptr, std::memory_order_acq_rel);
-    }
-
-    bool SchedulerService::EnsureRegistered()
-    {
-        if (m_tasks->GetThreadNum() != enki::NO_THREAD_NUM) return true;
-        if (!g_registrationsLive.load(std::memory_order_acquire)) return false;
-        thread_local ThreadRegistration registration;
-        if (!m_tasks->RegisterExternalTaskThread()) return false;
-        registration.scheduler = m_tasks;
-        return true;
     }
 
     void SchedulerService::StopThreadsOf(void* module)
@@ -172,21 +120,16 @@ namespace wxl::host::gateway::plugins
         for (auto it = stopping.rbegin(); it != stopping.rend(); ++it) (*it)->Stop();
     }
 
-    void SchedulerService::Drain()
+    void SchedulerService::Drain(const std::vector<void*>& modules)
     {
-        std::vector<TaskSet*> pending;
         {
             std::lock_guard<std::mutex> guard(m_lock);
             m_stopping = true;
-            pending.assign(m_sets.begin(), m_sets.end());
-            m_sets.clear();
         }
-        const bool registered = EnsureRegistered();
-        for (TaskSet* set : pending)
-        {
-            WaitUntilComplete(m_tasks, registered, *set);
-            delete set;
-        }
+        m_scheduler.DrainTaskSets([&modules](WXL_HostTaskFn fn) {
+            void* module = ModuleOf(reinterpret_cast<const void*>(fn));
+            return module && std::find(modules.begin(), modules.end(), module) != modules.end();
+        });
     }
 
     void SchedulerService::Shutdown()
@@ -198,59 +141,6 @@ namespace wxl::host::gateway::plugins
             remaining.swap(m_threads);
         }
         for (auto it = remaining.rbegin(); it != remaining.rend(); ++it) (*it)->Stop();
-        g_registrationsLive.store(false, std::memory_order_release);
-    }
-
-    uint32_t __cdecl SchedulerService::GetWorkerCount()
-    {
-        const SchedulerService* self = g_active.load(std::memory_order_acquire);
-        return self ? self->m_tasks->GetConfig().numTaskThreadsToCreate : 0u;
-    }
-
-    uint32_t __cdecl SchedulerService::GetThreadCount()
-    {
-        const SchedulerService* self = g_active.load(std::memory_order_acquire);
-        return self ? self->m_tasks->GetNumTaskThreads() + 1u : 0u;
-    }
-
-    WXL_HostTaskSet* __cdecl SchedulerService::Submit(WXL_HostTaskFn fn, void* user, uint32_t setSize, uint32_t minRange)
-    {
-        SchedulerService* self = g_active.load(std::memory_order_acquire);
-        if (!self || !fn || setSize == 0) return nullptr;
-        auto set = std::make_unique<TaskSet>(fn, user, setSize, std::max(1u, minRange));
-        {
-            std::lock_guard<std::mutex> guard(self->m_lock);
-            if (self->m_stopping) return nullptr;
-            self->m_sets.insert(set.get());
-        }
-        TaskSet* raw = set.release();
-        if (self->EnsureRegistered())
-            self->m_tasks->AddTaskSetToPipe(raw);
-        else
-            fn(user, 0u, setSize, self->m_tasks->GetNumTaskThreads());  // no free slot: the whole set runs here
-        return reinterpret_cast<WXL_HostTaskSet*>(raw);
-    }
-
-    int __cdecl SchedulerService::IsComplete(const WXL_HostTaskSet* set)
-    {
-        return set && reinterpret_cast<const TaskSet*>(set)->GetIsComplete() ? 1 : 0;
-    }
-
-    void __cdecl SchedulerService::Wait(WXL_HostTaskSet* handle)
-    {
-        SchedulerService* self = g_active.load(std::memory_order_acquire);
-        auto*             set  = reinterpret_cast<TaskSet*>(handle);
-        if (!self || !set) return;
-        {
-            std::lock_guard<std::mutex> guard(self->m_lock);
-            if (!self->m_sets.contains(set)) return;
-        }
-        WaitUntilComplete(self->m_tasks, self->EnsureRegistered(), *set);
-        {
-            std::lock_guard<std::mutex> guard(self->m_lock);
-            if (self->m_sets.erase(set) == 0) return;
-        }
-        delete set;
     }
 
     WXL_HostThread* __cdecl SchedulerService::StartThread(const WXL_HostThreadDesc* desc)

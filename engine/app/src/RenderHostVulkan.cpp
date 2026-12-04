@@ -184,7 +184,7 @@ namespace wxl::host::app
         switchOptions.probeResult    = &s.probeResult;
         switchOptions.shaders        = s.shaders;
         switchOptions.nativePrograms = s.nativePrograms;
-        switchOptions.taskScheduler  = &s.scheduler.Tasks();
+        switchOptions.scheduler      = &s.scheduler;
         {
             // Where the switch writes the texels on their way to an image (the terminal's Render.SwitchTexelStaging).
             const wchar_t* staging           = Arg(s.argc, s.argv, L"--texel-staging");

@@ -21,9 +21,7 @@
 #include "wxl/host/render/rhi/Memory.hpp"
 #include "wxl/host/world/Culling.hpp"
 
-namespace enki {
-    class TaskScheduler;
-}
+struct WXL_HostSchedulerApi;
 
 namespace wxl::host::render::m2 {
 
@@ -71,11 +69,11 @@ namespace wxl::host::render::m2 {
         bool     flipClipY   = true; ///< true for WoW D3D9 (+Y up) projection into Vulkan (+Y down) NDC
         uint64_t frameSerial = 0u;   ///< monotonic frame counter; resets per-slot bump cursors when changed
 
-        enki::TaskScheduler* scheduler     = nullptr;
-        uint32_t             animTimeMs    = 0u;
-        float                windDir[3]    = { 1.0f, 0.0f, 0.0f };
-        float                windStrength  = 0.0f;
-        bool                 enableAnimLod = true;
+        const WXL_HostSchedulerApi* scheduler     = nullptr;
+        uint32_t                    animTimeMs    = 0u;
+        float                       windDir[3]    = { 1.0f, 0.0f, 0.0f };
+        float                       windStrength  = 0.0f;
+        bool                        enableAnimLod = true;
 
         bool        enableLod     = true;
         M2LodConfig lodConfig     = {};
