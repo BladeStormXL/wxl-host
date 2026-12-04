@@ -2,6 +2,8 @@
 
 #include "GameShaders.hpp"
 
+#include "RenderHost.hpp"
+
 #include "wxl/host/assets/ClientFiles.hpp"
 #include "wxl/host/assets/FileSystem.hpp"
 #include "wxl/host/render/legacy/Dx9ShaderLibrary.hpp"
@@ -66,6 +68,10 @@ namespace wxl::host::app
         return logs.parent_path() / L"Cache" / L"VulkanShaders";
     }
 
+    /// --build-shaders <game folder> [--cache <folder>] [--locale <xxXX>]: mounts <game>\Data as the client does
+    /// (assets::FileSystem, ArchiveChain.hpp), translates every program of the game's .bls into the library of
+    /// <game>\Cache\VulkanShaders (or --cache), writes the pack and prints the library's lines. The install may run it
+    /// after it copies the engine.
     int BuildShaders(int argc, wchar_t** argv)
     {
         const wchar_t* game = Arg(argc, argv, L"--build-shaders");

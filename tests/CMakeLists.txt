@@ -54,7 +54,8 @@ endif()
 
 # The host's side of the shared image, read by an x86 consumer that stands in for Wow.exe. The producer is
 # the x64 tree's (engine/systems/render; build that tree first). The x64 render tests are in engine/systems/render.
-if(NOT WXL_HOST_ARCH STREQUAL "x64")
+# Only a build with Vulkan has them.
+if(WXL_HOST_VULKAN AND NOT WXL_HOST_ARCH STREQUAL "x64")
     set(WXL_HOST_RENDER_PRODUCER_EXE "${WXL_HOST_X64_BUILD_DIR}/engine/systems/render${wxl_host_x64_config}/wxl-host-render-producer.exe" CACHE FILEPATH
         "wxl-host-render-producer.exe used by the x86 shared-image test")
     add_executable(wxl-host-render-shared-x86 render/SharedImageTest.cpp)
@@ -71,14 +72,17 @@ if(WXL_HOST_ARCH STREQUAL "x86")
     wxl_host_add_test(wxl-host-gx-stream-x86 SOURCES terminal/GxStreamTest.cpp LINK wxl-host-terminal-gx wxl-host-dep-doctest STANDARD 20)
     wxl_host_ms_asm(wxl-host-gx-stream-x86)
     wxl_host_add_test(wxl-host-gx-capture-x86 SOURCES terminal/GxCaptureTest.cpp LINK wxl-host-terminal-gx wxl-host-dep-doctest STANDARD 20)
-    # A present's way to the screen accounted on made-up frame statistics.
+endif()
+
+# A present's way to the screen accounted on made-up frame statistics (the switch's display: a build with Vulkan only).
+if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     wxl_host_add_test(wxl-host-switch-latency-x86 SOURCES terminal/SwitchLatencyTest.cpp LINK wxl-host-terminal-switch wxl-host-dep-doctest STANDARD 20)
 endif()
 
 # The Vulkan switch from end to end without Wow.exe: the real engine renders reference captures
 # (WXL_HOST_TEST_GXCAP, ';'-separated .gxcap paths; none: the parity part says so and passes) into the shared images of the
-# terminal's SwitchDisplay. Needs the x64 tree's engine.
-if(WXL_HOST_ARCH STREQUAL "x86")
+# terminal's SwitchDisplay. Needs the x64 tree's engine, built with Vulkan.
+if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     add_executable(wxl-host-gx-switch-x86 terminal/GxSwitchTest.cpp)
     target_link_libraries(wxl-host-gx-switch-x86 PRIVATE wxl-host-terminal-switch wxl-host-terminal-gx wxl-host-dep-doctest shell32)
     wxl_host_target_options(wxl-host-gx-switch-x86 STANDARD 20)

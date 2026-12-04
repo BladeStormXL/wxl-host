@@ -3,8 +3,19 @@
 # The engine is a DLL (wxl-host-engine64.dll) run by a launcher that never changes
 # (wxl-host64.exe, Launcher.cpp). Windows' antivirus holds the start of an exe it does not know yet (0.4 to
 # 10 s, measured), not a DLL loaded by a known one: with the engine in the DLL, a new build costs no such hold.
-add_library(wxl-host-engine64 SHARED src/Main.cpp src/Bench.cpp src/GameShaders.cpp)
-target_link_libraries(wxl-host-engine64 PRIVATE wxl-host-foundation wxl-host-runtime wxl-host-link wxl-host-gateway wxl-host-render wxl-host-assets wxl-host-kernels dbghelp)
+#
+# The engine's Vulkan side (the shader library, the native programs, the probe, the switch) is one interface, RenderHost.hpp,
+# with one implementation per build: RenderHostVulkan.cpp, or RenderHostNone.cpp when WXL_HOST_VULKAN is OFF.
+set(wxl_host_engine_sources src/Main.cpp src/Bench.cpp)
+set(wxl_host_engine_link wxl-host-foundation wxl-host-runtime wxl-host-link wxl-host-gateway wxl-host-assets wxl-host-kernels dbghelp)
+if(WXL_HOST_VULKAN)
+    list(APPEND wxl_host_engine_sources src/GameShaders.cpp src/RenderHostVulkan.cpp)
+    list(APPEND wxl_host_engine_link wxl-host-render)
+else()
+    list(APPEND wxl_host_engine_sources src/RenderHostNone.cpp)
+endif()
+add_library(wxl-host-engine64 SHARED ${wxl_host_engine_sources})
+target_link_libraries(wxl-host-engine64 PRIVATE ${wxl_host_engine_link})
 wxl_host_target_options(wxl-host-engine64)
 
 # The launcher: no C runtime, no debug directory, no time stamp (/Brepro), so the same source gives the same bytes,

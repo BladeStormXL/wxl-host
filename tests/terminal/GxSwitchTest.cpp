@@ -219,7 +219,8 @@ namespace
             terminal::StartOptions o;
             o.enginePath     = g_engine;
             o.logPath        = g_engineLog.empty() ? TempFile(L"wxl-host-gx-switch-test-engine.log") : g_engineLog;
-            o.extraArguments = L"--workers 2" + (g_engineArgs.empty() ? std::wstring() : L" " + g_engineArgs);
+            // The switch is Vulkan: without --render-vulkan the engine starts none of it.
+            o.extraArguments = L"--workers 2 --render-vulkan" + (g_engineArgs.empty() ? std::wstring() : L" " + g_engineArgs);
 #ifdef WXL_HOST_NATIVE_EXTENSIONS
             o.extraArguments += L" --native-extensions \"" + std::wstring(WXL_HOST_NATIVE_EXTENSIONS) + L"\"";
 #endif

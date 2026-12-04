@@ -36,6 +36,7 @@ kept file's own.
 | `VulkanMemoryAllocator/` | v3.4.0 (commit 3aa921224c154a0d2c43912bc88e1c42ce1f7607) | MIT | GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator | `include/vk_mem_alloc.h LICENSE.txt` | `vk_mem_alloc.h` 5a9e72076a28a2659586e7ab9e9bf1539c079e034726f19611f282c4ec093790 | engine |
 
 DXC (HLSL to SPIR-V) is not copied: it comes from the Vulkan SDK, checked by `cmake/Hlsl.cmake` (1.8.0 or newer).
+The Vulkan base and DXC are used only when `WXL_HOST_VULKAN` is ON (the default): with `-DWXL_HOST_VULKAN=OFF` no volk, VMA, Vulkan or SPIR-V headers target is defined and DXC is not looked for.
 
 To update one: download the new tag archive into an empty folder, replace the folder's kept files, update
 this table (version, SHA-256), rebuild both trees and run both test presets.

@@ -5,6 +5,8 @@ add_subdirectory(link)         # layer 2
 add_subdirectory(systems/assets) # layer 3
 add_subdirectory(systems/world)     # layer 3 (ECS foundation on EnTT)
 add_subdirectory(systems/animation) # layer 3 (multithreaded x64 M2 animation)
-add_subdirectory(systems/render)    # layer 3 (Vulkan foundation)
+if(WXL_HOST_VULKAN)
+    add_subdirectory(systems/render)    # layer 3 (Vulkan foundation)
+endif()
 add_subdirectory(gateway)      # layer 4 (the files)
 add_subdirectory(app)          # layer 5

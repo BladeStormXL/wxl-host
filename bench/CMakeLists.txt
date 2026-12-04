@@ -9,8 +9,11 @@ target_link_libraries(wxl-host-kernels-bench-${WXL_HOST_ARCH} PRIVATE wxl-host-k
 target_include_directories(wxl-host-kernels-bench-${WXL_HOST_ARCH} SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/deps/xxHash")
 wxl_host_target_options(wxl-host-kernels-bench-${WXL_HOST_ARCH} STANDARD 20)
 if(WXL_HOST_ARCH STREQUAL "x64")
-    target_link_libraries(wxl-host-kernels-bench-${WXL_HOST_ARCH} PRIVATE wxl-host-render wxl-host-dep-vma)
-    target_compile_definitions(wxl-host-kernels-bench-${WXL_HOST_ARCH} PRIVATE WXL_HOST_KERNELS_BENCH_GPU=1)
+    # Without Vulkan the GPU part is not built (KernelsBench.cpp).
+    if(WXL_HOST_VULKAN)
+        target_link_libraries(wxl-host-kernels-bench-${WXL_HOST_ARCH} PRIVATE wxl-host-render wxl-host-dep-vma)
+        target_compile_definitions(wxl-host-kernels-bench-${WXL_HOST_ARCH} PRIVATE WXL_HOST_KERNELS_BENCH_GPU=1)
+    endif()
 else()
     wxl_host_large_address_aware(wxl-host-kernels-bench-${WXL_HOST_ARCH})
 endif()
@@ -37,8 +40,8 @@ if(WXL_HOST_ARCH STREQUAL "x64")
 endif()
 
 # CaptureBench: the switch's GX capture played from a keyframe through its real entry points, x86 only (the
-# terminal's code); with --engine, into the real engine through the switch's display.
-if(WXL_HOST_ARCH STREQUAL "x86")
+# terminal's code); with --engine, into the real engine through the switch's display. Only a build with Vulkan has it.
+if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     add_executable(wxl-host-gx-capture-bench-x86 CaptureBench.cpp)
     target_link_libraries(wxl-host-gx-capture-bench-x86 PRIVATE wxl-host-terminal-gx wxl-host-terminal-switch shell32)
     wxl_host_target_options(wxl-host-gx-capture-bench-x86 STANDARD 20)

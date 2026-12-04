@@ -80,25 +80,30 @@ add_subdirectory(mimalloc EXCLUDE_FROM_ALL)
 set_target_properties(mimalloc-static PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_library(wxl-host-dep-mimalloc ALIAS mimalloc-static)
 
-# Vulkan (wxl_docs: host/vulkan-design/libraries.md): the headers, volk (the loader found at run time: the engine starts on a
-# machine without Vulkan and says so) and the Vulkan Memory Allocator, pinned to tested releases.
+# C sources (xxHash, libdeflate, volk).
 enable_language(C)
-add_library(wxl-host-dep-vulkan-headers INTERFACE)
-target_include_directories(wxl-host-dep-vulkan-headers SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/Vulkan-Headers/include")
-target_compile_definitions(wxl-host-dep-vulkan-headers INTERFACE VK_USE_PLATFORM_WIN32_KHR)
 
-add_library(wxl-host-dep-volk STATIC volk/volk.c)
-target_include_directories(wxl-host-dep-volk SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/volk")
-target_link_libraries(wxl-host-dep-volk PUBLIC wxl-host-dep-vulkan-headers)
-target_compile_definitions(wxl-host-dep-volk PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-# Device entry points live in each device's table (volk's VolkDeviceTable): their global prototypes are hidden from
-# our code, so calling one by mistake does not compile (a global device call crashes).
-target_compile_definitions(wxl-host-dep-volk INTERFACE VOLK_NO_DEVICE_PROTOTYPES)
-wxl_host_dep_options(wxl-host-dep-volk)
+# Vulkan (wxl_docs: host/vulkan-design/libraries.md): the headers, volk (the loader found at run time: the engine starts on a
+# machine without Vulkan and says so) and the Vulkan Memory Allocator, pinned to tested releases. Not defined when the
+# build has no Vulkan (WXL_HOST_VULKAN OFF).
+if(WXL_HOST_VULKAN)
+    add_library(wxl-host-dep-vulkan-headers INTERFACE)
+    target_include_directories(wxl-host-dep-vulkan-headers SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/Vulkan-Headers/include")
+    target_compile_definitions(wxl-host-dep-vulkan-headers INTERFACE VK_USE_PLATFORM_WIN32_KHR)
 
-add_library(wxl-host-dep-vma INTERFACE)
-target_include_directories(wxl-host-dep-vma SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator/include")
-target_link_libraries(wxl-host-dep-vma INTERFACE wxl-host-dep-volk)
+    add_library(wxl-host-dep-volk STATIC volk/volk.c)
+    target_include_directories(wxl-host-dep-volk SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/volk")
+    target_link_libraries(wxl-host-dep-volk PUBLIC wxl-host-dep-vulkan-headers)
+    target_compile_definitions(wxl-host-dep-volk PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    # Device entry points live in each device's table (volk's VolkDeviceTable): their global prototypes are hidden from
+    # our code, so calling one by mistake does not compile (a global device call crashes).
+    target_compile_definitions(wxl-host-dep-volk INTERFACE VOLK_NO_DEVICE_PROTOTYPES)
+    wxl_host_dep_options(wxl-host-dep-volk)
 
-add_library(wxl-host-dep-spirv-headers INTERFACE)
-target_include_directories(wxl-host-dep-spirv-headers SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/spirv-headers/include")
+    add_library(wxl-host-dep-vma INTERFACE)
+    target_include_directories(wxl-host-dep-vma SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator/include")
+    target_link_libraries(wxl-host-dep-vma INTERFACE wxl-host-dep-volk)
+
+    add_library(wxl-host-dep-spirv-headers INTERFACE)
+    target_include_directories(wxl-host-dep-spirv-headers SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/spirv-headers/include")
+endif()

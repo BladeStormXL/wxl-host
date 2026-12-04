@@ -5,17 +5,19 @@ set -euo pipefail
 
 usage() {
     cat <<'TEXT'
-./build.sh [--sdk <prefix>] [--config Release|Debug] [--clean] [--test] [--wow <Wow.exe>]
+./build.sh [--sdk <prefix>] [--config Release|Debug] [--clean] [--no-vulkan] [--test] [--wow <Wow.exe>]
 
   --sdk     installed WarcraftXL SDK (the prefix holding lib/cmake/WarcraftXL) the x86 tree builds against;
             default: the first of $CMAKE_PREFIX_PATH, /usr/local and /usr that holds one
+  --no-vulkan  builds both trees without Vulkan (-DWXL_HOST_VULKAN=OFF: no renderer, no switch, no volk or VMA, no DXC);
+            the host and the Direct3D 9 mode only. A tree configured the other way is configured again
   --test    runs ctest of both trees; the tests are Windows programs, run under wine
   --wow     a stock 3.3.5a Wow.exe: the tests that read the game's files use its folder (read only); without it
             they are skipped
 
 Toolchains: cmake/toolchain/mingw-x86_64.cmake for x64 and the SDK's toolchain/mingw-i686.cmake for x86
-(clang for mingw-w64, llvm-mingw). DXC (the shaders) comes from $WXL_HOST_DXC_EXECUTABLE when set, else the
-PATH or ~/.local/opt/dxc/bin.
+(clang for mingw-w64, llvm-mingw). DXC (the shaders; not needed with --no-vulkan) comes from $WXL_HOST_DXC_EXECUTABLE
+when set, else the PATH or ~/.local/opt/dxc/bin.
 TEXT
 }
 
@@ -25,6 +27,7 @@ build_x86="$root/build/x86"
 config="Release"
 sdk=""
 wow=""
+vulkan=ON
 clean=0
 test=0
 reconfigure=0
@@ -34,6 +37,7 @@ while [[ $# -gt 0 ]]; do
         --sdk)     sdk="$(cd "$2" && pwd)"; reconfigure=1; shift 2 ;;
         --config)  config="$2"; reconfigure=1; shift 2 ;;
         --clean)   clean=1; shift ;;
+        --no-vulkan) vulkan=OFF; shift ;;
         --test)    test=1; shift ;;
         --wow)     wow="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -58,11 +62,12 @@ if [[ $clean -eq 1 ]]; then
     rm -rf "${build_x64:?}" "${build_x86:?}"
 fi
 
-# One tree: configured when new or when an option changed, then built.
+# One tree: configured when new or when an option changed (Vulkan included), then built.
 build_tree() {
     local dir="$1"; shift
-    if [[ $clean -eq 1 || $reconfigure -eq 1 || ! -f "$dir/CMakeCache.txt" ]]; then
-        cmake -S "$root" -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE="$config" \
+    if [[ $clean -eq 1 || $reconfigure -eq 1 || ! -f "$dir/CMakeCache.txt" ||
+          ! "$(grep -s '^WXL_HOST_VULKAN:' "$dir/CMakeCache.txt")" == "WXL_HOST_VULKAN:BOOL=$vulkan" ]]; then
+        cmake -S "$root" -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE="$config" -DWXL_HOST_VULKAN="$vulkan" \
             ${WXL_HOST_DXC_EXECUTABLE:+-DWXL_HOST_DXC_EXECUTABLE="$WXL_HOST_DXC_EXECUTABLE"} "$@"
     fi
     cmake --build "$dir" --parallel

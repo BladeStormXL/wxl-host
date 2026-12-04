@@ -18,16 +18,12 @@
 #include "GxSettings.settings.hpp"
 #include "HostSettings.hpp"
 #include "RenderSettings.settings.hpp"
+#include "SwitchHost.hpp"
 #include "TerminalSettings.settings.hpp"
 #include "bridges/FilesBridge.hpp"
 #include "bridges/HostBridge.hpp"
 #include "bridges/gx/GxBridge.hpp"
 #include "bridges/gx/GxCapture.hpp"
-#include "bridges/gx/GxDeviceVk.hpp"
-#include "bridges/gx/GxNative.hpp"
-#include "bridges/gx/NativeM2.hpp"
-#include "bridges/gx/SceneTags.hpp"
-#include "LongLog.hpp"
 #include "wxl/host/cpu/Features.hpp"
 #include "wxl/host/kernels/Kernels.hpp"
 #include "wxl/host/terminal/TerminalLink.hpp"
@@ -146,11 +142,7 @@ class Terminal : public Extension
     wxl::host::terminal::TerminalLink m_link;
     wxl::host::terminal::MultiSettings<TerminalSettings, FilesSettings, GxSettings, RenderSettings> m_allSettings;
     Listener                   m_renderFollow;
-    bool                       m_vulkanBackend = false; ///< Render.VulkanBackend, read at the start
-    bool                       m_switchCapture = false; ///< Gx.Capture as last read while the switch runs
-    bool                       m_switchCaptureDone = false;
-    uint32_t                   m_switchFrames  = 0;
-    int64_t                    m_switchRoll   = 0;      ///< QPC of the last "gx switch (periodic ...)" line
+    wxl::host::terminal::switchhost::SwitchHost m_switch; ///< the Vulkan switch (Render.VulkanBackend), when the build has it
     uint32_t                   m_frame = 0;
     uint32_t                   m_startThread = 0;
     double                     m_ageAtLaunch = 0;
@@ -186,40 +178,16 @@ class Terminal : public Extension
         Log::Info("terminal: {}", wxl::host::kernels::Select(kernels, wxl::host::cpu::Detect()).line);
         const char* kernelsArg = kernels.automatic ? "auto" : wxl::host::kernels::LevelName(kernels.cap);
         options.extraArguments += L" --kernels " + std::wstring(kernelsArg, kernelsArg + std::strlen(kernelsArg));
-        // The renderer's start, on the engine's command line.
-        const std::string& adapter = sRender.Adapter;
-        if (!adapter.empty() && adapter.find_first_of(" \t\"") == std::string::npos)
-            options.extraArguments += L" --render-adapter " + std::wstring(adapter.begin(), adapter.end());
-        else if (!adapter.empty())
-            Log::Warn("terminal: Render.Adapter '{}' ignored: an index or vvvv:dddd, without spaces", adapter);
-        // The switch asks the engine which GPU it renders on: the probe's answer (RenderGpuReply). Without it the engine
-        // answers "no GPU" and the game would stop: Render.Probe off does not apply then.
-        if (!sRender.Probe && !sRender.VulkanBackend) options.extraArguments += L" --render-probe off";
-        if (!sRender.Probe && sRender.VulkanBackend)
-            Log::Info("terminal: Render.Probe off ignored: Render.VulkanBackend needs the engine's GPU probe");
-        if (sRender.Floor == 1 || sRender.VulkanBackend) options.extraArguments += L" --render-floor fatal";
+        // The renderer's start (the Vulkan switch, or the probe alone), on the engine's command line, and the switch's
+        // device factory. Without Render.VulkanBackend the engine starts nothing of Vulkan.
+        m_switch.Configure(sRender, options.extraArguments, m_link, &StopTheGame);
         // The per-draw timers' sample, the terminal's capture timers and the engine's (on its command line).
         const int timingSample = std::clamp(sGx.TimingSample, 1, 64);
         options.extraArguments += L" --timing-sample " + std::to_wstring(timingSample);
         wxl::host::terminal::gx::capture::SetCostSample(static_cast<uint32_t>(timingSample));
-        // Where the engine writes the texels on their way to an image (read at the engine's start).
-        options.extraArguments += sRender.SwitchTexelsInSystemMemory ? L" --texel-staging system" : L" --texel-staging device";
-        // How far the GPU got, for a lost device's report (read at the engine's start).
-        options.extraArguments += L" --gpu-trail " + std::to_wstring(std::clamp(sRender.SwitchGpuTrail, 0, 3));
-        Log::Info("terminal: the switch's texels written by the engine into {} (Render.SwitchTexelsInSystemMemory)",
-                  sRender.SwitchTexelsInSystemMemory ? "the system's memory, copied by the GPU" : "the GPU's memory through the bus");
         Log::Info("terminal: capture and engine timers (Gx.TimingSample): {}; a draw and a constants write are timed one call in {} and "
                   "scaled, the other calls every time",
                   timingSample == 1 ? "every call" : "sampled", timingSample);
-        m_vulkanBackend = sRender.VulkanBackend;
-        // wxl.gxnative in both modes (Available() answers 0 with the client's D3D9).
-        wxl::host::terminal::gx::native::Publish(m_vulkanBackend);
-        if (m_vulkanBackend)
-        {
-            wxl::host::terminal::gx::vkdevice::RegisterMessages(m_link);
-            if (!wxl::host::terminal::gx::vkdevice::InstallFactory(m_link, &StopTheGame))
-                StopTheGame("Render.VulkanBackend is on but this core has no wxl.graphics.device v2 (see wxl-core.log)");
-        }
         m_startThread    = GetCurrentThreadId();
         m_ageAtLaunch    = ProcessAgeMillis();
         m_loader         = ReadLoaderTimes();
@@ -254,33 +222,11 @@ class Terminal : public Extension
             Log::Info("terminal {}: engine launched at load (Wow.exe {:.1f} ms old), awaited at the first file call (EarlyLaunch)", Version(),
                       m_ageAtLaunch);
 
-        if (m_vulkanBackend)
+        if (m_switch.Active())
         {
-            wxl::host::terminal::gx::capture::SetLogger([](const char* line) { wxl::host::terminal::LogLong(line); });
-            m_switchCapture = m_allSettings.Get<GxSettings>().Capture;
-            Log::Info("gx switch: Gx.Stream does not apply (no D3D9 device); Gx.Capture writes a "
-                      "keyframe of the switch's stream and the engine's image of it{}",
-                      m_switchCapture ? " (on: after the first 300 frames)" : "");
-            wxl::host::terminal::gx::vkdevice::SetOptions(sRender.SwitchFramesInFlight, sRender.SwitchShadowAnisotropy);
-            wxl::host::terminal::gx::vkdevice::SetCaptureDeltas(sRender.SwitchCaptureDeltas);
-            wxl::host::terminal::gx::vkdevice::SetPipelineWarm(sRender.SwitchPipelineWarm);
-            wxl::host::terminal::gx::vkdevice::SetAlphaTestVariants(sRender.SwitchAlphaTestVariants);
-            wxl::host::terminal::gx::vkdevice::SetDisplayCheck(sRender.SwitchDisplayCheck);
-            wxl::host::terminal::gx::vkdevice::SetNativePasses(sRender.SwitchNativePasses);
-            wxl::host::terminal::gx::scenetags::Install();
-            wxl::host::terminal::gx::nativem2::SetEnabled(sRender.SwitchNativeM2);
-            wxl::host::terminal::gx::nativem2::SetDebugTint(sRender.SwitchNativeM2DebugTint);
-            wxl::host::terminal::gx::nativem2::Install();
+            m_switch.Start(sGx, sRender);
             m_renderFollow = On(m_allSettings.Changed(), [this](const SettingChangedArgs&) {
-                const auto& r = m_allSettings.Get<RenderSettings>();
-                wxl::host::terminal::gx::vkdevice::SetOptions(r.SwitchFramesInFlight, r.SwitchShadowAnisotropy);
-                wxl::host::terminal::gx::vkdevice::SetCaptureDeltas(r.SwitchCaptureDeltas);
-                wxl::host::terminal::gx::vkdevice::SetPipelineWarm(r.SwitchPipelineWarm);
-                wxl::host::terminal::gx::vkdevice::SetAlphaTestVariants(r.SwitchAlphaTestVariants);
-                wxl::host::terminal::gx::vkdevice::SetDisplayCheck(r.SwitchDisplayCheck);
-                wxl::host::terminal::gx::vkdevice::SetNativePasses(r.SwitchNativePasses);
-                wxl::host::terminal::gx::nativem2::SetEnabled(r.SwitchNativeM2);
-                wxl::host::terminal::gx::nativem2::SetDebugTint(r.SwitchNativeM2DebugTint);
+                m_switch.Follow(m_allSettings.Get<RenderSettings>());
             });
             return;
         }
@@ -296,87 +242,55 @@ class Terminal : public Extension
 
     void OnStop() override
     {
-        wxl::host::terminal::gx::nativem2::Shutdown();
-        wxl::host::terminal::gx::scenetags::Shutdown();
-        wxl::host::terminal::gx::vkdevice::Shutdown();
+        m_switch.Stop();
         wxl::host::terminal::gxbridge::Stop();
         wxl::host::terminal::files::Stopping();
         m_link.Stop();
         Log::Info("terminal: engine stopped");
     }
 
-    void RollSwitch(const char* when, bool force)
-    {
-        LARGE_INTEGER now, frequency;
-        QueryPerformanceCounter(&now);
-        QueryPerformanceFrequency(&frequency);
-        const int interval = m_allSettings.Get<GxSettings>().StreamInterval > 0 ? m_allSettings.Get<GxSettings>().StreamInterval : 60;
-        if (!force && now.QuadPart - m_switchRoll < int64_t(interval) * frequency.QuadPart) return;
-        m_switchRoll = now.QuadPart;
-        const std::string line = wxl::host::terminal::gx::vkdevice::Roll(when);
-        if (!line.empty()) wxl::host::terminal::LogLong(line);
-        const std::string native = wxl::host::terminal::gx::native::Roll(when);
-        if (!native.empty()) wxl::host::terminal::LogLong(native);
-        const std::string m2Line = wxl::host::terminal::gx::nativem2::Roll(when);
-        if (!m2Line.empty()) wxl::host::terminal::LogLong(m2Line);
-    }
-
     void OnUpdate(float dt, uint32_t) override
     {
         m_link.FrameBegin(++m_frame, static_cast<uint32_t>(dt * 1e6f));
         wxl::host::terminal::files::Tick();
-        if (m_vulkanBackend)
-        {
-            RollSwitch("periodic", false);
-            return;
-        }
+        if (m_switch.Active()) m_switch.Update(m_allSettings.Get<GxSettings>());
     }
 
     /// The world's frame block, at its begin and its end (wxl.gxnative v3).
     void OnWorldRender(void*) override
     {
-        if (m_vulkanBackend) wxl::host::terminal::gx::native::WorldBegin();
+        if (m_switch.Active()) m_switch.WorldRender();
     }
 
     void OnWorldSceneEnd(void*, void*) override
     {
-        if (m_vulkanBackend) wxl::host::terminal::gx::native::WorldEnd();
+        if (m_switch.Active()) m_switch.WorldSceneEnd();
     }
 
     /// Render.SwitchNativePassTest: the test pass over the world (before the interface).
     void OnWorldRenderEnd(void*) override
     {
-        if (m_vulkanBackend) wxl::host::terminal::gx::native::TestPass(m_allSettings.Get<RenderSettings>().SwitchNativePassTest);
+        if (m_switch.Active()) m_switch.WorldRenderEnd(m_allSettings.Get<RenderSettings>());
     }
 
     void OnFrame(void*) override
     {
-        if (m_vulkanBackend)
+        const auto& gx = m_allSettings.Get<GxSettings>();
+        if (m_switch.Active())
         {
-            // Gx.Capture: armed when set (its rising edge), or once the switch has shown 300 frames when it was set at
-            // the start (an estimate: the login screen's interface is up by then).
-            const bool capture = m_allSettings.Get<GxSettings>().Capture;
-            if (capture && !m_switchCapture)
-            {
-                wxl::host::terminal::gx::vkdevice::ArmKeyframe();
-                m_switchCaptureDone = true;
-            }
-            if (capture && m_switchCapture && !m_switchCaptureDone && ++m_switchFrames >= 300 && wxl::host::terminal::gx::vkdevice::Active())
-                m_switchCaptureDone = wxl::host::terminal::gx::vkdevice::ArmKeyframe();
-            m_switchCapture = capture;
+            m_switch.Frame(gx);
             m_link.FrameEnd(m_frame);
             return;
         }
-        const auto& gx = m_allSettings.Get<GxSettings>();
         wxl::host::terminal::gxbridge::OnFrame(gx.StreamInterval, gx.Capture, gx.CaptureFrames, gx.CaptureMirror);
         m_link.FrameEnd(m_frame);
     }
 
     void OnWorldEnter(MapId map) override
     {
-        if (m_vulkanBackend)
+        if (m_switch.Active())
         {
-            RollSwitch("world enter", true);
+            m_switch.WorldEnter();
             return;
         }
         wxl::host::terminal::gxbridge::WorldEnter(map);
@@ -384,10 +298,9 @@ class Terminal : public Extension
 
     void OnWorldLeave(MapId map) override
     {
-        if (m_vulkanBackend)
+        if (m_switch.Active())
         {
-            wxl::host::terminal::gx::nativem2::Reset();
-            RollSwitch("world leave", true);
+            m_switch.WorldLeave();
             return;
         }
         wxl::host::terminal::gxbridge::WorldLeave(map);

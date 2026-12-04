@@ -69,10 +69,7 @@
       },
       {
         "target": "CGxDeviceD3d::IReleaseD3dResources"
-      },
-      {
-        "target": "CGxDeviceD3d::Draw"
-      }
+      }@wxl_host_vulkan_hooks@
     ]
   },
   "license": "LicenseRef-Proprietary"

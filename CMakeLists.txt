@@ -28,6 +28,11 @@ else()
 endif()
 message(STATUS "wxl-host: ${WXL_HOST_ARCH} tree")
 
+# Vulkan is optional. OFF: neither tree has any Vulkan code (the renderer, the switch, volk, VMA, the shaders), DXC is
+# not looked for, and the host runs with the client's Direct3D 9. The protocol is the same in both builds.
+option(WXL_HOST_VULKAN "Build the Vulkan renderer and the switch (OFF: the host and the Direct3D 9 mode only)" ON)
+message(STATUS "wxl-host: Vulkan ${WXL_HOST_VULKAN}")
+
 # A DLL is named after its target with every compiler: the launcher loads wxl-host-engine64.dll by that name, where
 # mingw-w64 would write libwxl-host-engine64.dll.
 set(CMAKE_SHARED_LIBRARY_PREFIX "")

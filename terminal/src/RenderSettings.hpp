@@ -1,5 +1,8 @@
-// The host's renderer (wxl_docs: host/vulkan-design/overview.md). Adapter, Probe and Floor are passed to the engine on
-// its command line (--render-adapter, --render-probe, --render-floor): a change takes effect on the next launch.
+// The host's renderer (wxl_docs: host/vulkan-design/overview.md). VulkanBackend, Adapter, Probe and Floor are passed to the
+// engine on its command line (--render-vulkan, --render-adapter, --render-probe, --render-floor): a change takes effect on
+// the next launch. The engine starts nothing of Vulkan unless VulkanBackend is on (or Probe asks for the probe alone).
+// A build without Vulkan (WXL_HOST_VULKAN OFF) declares these settings and ignores them: VulkanBackend on is refused with
+// a line in the log, and the game runs on the client's Direct3D 9.
 
 #pragma once
 
@@ -14,14 +17,14 @@ struct WXL_SETTINGS("Render") RenderSettings
     /// most memory, else the integrated one.
     WXL_SETTING() std::string Adapter = "";
 
-    /// The renderer's probe at the engine's start (the Vulkan 1.3 floor on every GPU, the GPU chosen, the line
-    /// "host: render gpu ..."), on a thread of its own. Off: no probe (Render.VulkanBackend needs
-    /// it, and ignores this setting).
-    WXL_SETTING() bool Probe = true;
+    /// The renderer's probe at the engine's start while VulkanBackend is off, a diagnostic (the Vulkan 1.3 floor on
+    /// every GPU, the GPU chosen, the line "host: render gpu ..."), on a thread of its own. Off: a Direct3D 9 game
+    /// starts nothing of Vulkan. VulkanBackend always runs the probe, whatever this setting says.
+    WXL_SETTING() bool Probe = false;
 
-    /// Below the Vulkan 1.3 floor: 0 the reason in the engine's log and the game goes on (D3D9 mode: nothing of the
-    /// game is drawn by the host), 1 the game stops with the reason (the rule once the game is drawn by the host;
-    /// forced by Render.VulkanBackend).
+    /// Below the Vulkan 1.3 floor, when the probe runs: 0 the reason in the engine's log and the game goes on (D3D9 mode:
+    /// nothing of the game is drawn by the host), 1 the game stops with the reason (the rule once the game is drawn by
+    /// the host; forced by Render.VulkanBackend).
     WXL_SETTING(range(0, 1)) int Floor = 0;
 
     /// The game drawn by the host in Vulkan: Wow.exe makes no D3D9 device; every GX call goes to the host,

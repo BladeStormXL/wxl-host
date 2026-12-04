@@ -61,7 +61,7 @@ TEST_CASE("host plugin loader: dynamic load, services, bidirectional messages, a
     wxl::host::terminal::TerminalLink   link;
     wxl::host::terminal::StartOptions   opts;
     opts.enginePath     = g_enginePath;
-    opts.extraArguments = L"--workers 2 --render-probe off --file-trace off";
+    opts.extraArguments = L"--workers 2 --file-trace off";
 
     std::string error;
     REQUIRE_MESSAGE(link.Start(opts, error), error);

@@ -761,7 +761,7 @@ int wmain()
         wchar_t tmp[MAX_PATH];
         GetTempPathW(MAX_PATH, tmp);
         o.logPath        = std::wstring(tmp) + L"wxl-host-gx-capture-bench-engine.log";
-        o.extraArguments = L"--workers 2";
+        o.extraArguments = L"--workers 2 --render-vulkan";  // the switch is Vulkan: the engine starts none of it otherwise
         if (!link.Start(o, error) || !display->Start(nullptr, bench.header.width, bench.header.height, error))
         {
             std::printf("engine: %s\n", error.c_str());

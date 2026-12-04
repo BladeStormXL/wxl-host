@@ -15,7 +15,9 @@ It relieves the client's 32-bit address space, scales across cores, and gives ot
 
 ## Build and test
 
-Both builds need CMake 3.25 or newer, DXC (HLSL to SPIR-V) and an installed WarcraftXL SDK 1.2 prefix for the x86 terminal.
+Both builds need CMake 3.25 or newer and an installed WarcraftXL SDK 1.2 prefix for the x86 terminal. With Vulkan (the default) they also need DXC (HLSL to SPIR-V).
+
+`-DWXL_HOST_VULKAN=OFF` (`./build.sh --no-vulkan` on Linux) builds both trees without any Vulkan code: no renderer, no switch, no volk or VMA, no DXC. The host and the Direct3D 9 mode work alone; use the same value in both trees. With the default (ON) the engine still starts nothing of Vulkan unless the terminal's `Render.VulkanBackend` is on.
 
 **Windows** (Visual Studio 2026, MSVC 19.5 or newer, and the Vulkan SDK with `dxc.exe`):
 
@@ -35,6 +37,6 @@ ctest --test-dir build/x86 -C Release --output-on-failure
 ./build.sh [--sdk <prefix>] [--test] [--wow <Wow.exe>]
 ```
 
-`--test` runs the tests of both trees under wine; `--wow` adds the tests that read the game's files (read only).
+`--test` runs the tests of both trees under wine; `--wow` adds the tests that read the game's files (read only); `--no-vulkan` builds without Vulkan.
 
 Documentation: `wxl_docs/host`

@@ -1,5 +1,6 @@
 // The game's shader files for the engine's translated programs (render/legacy/Dx9ShaderLibrary.hpp):
-// where the .bls are read from, and the command that fills the library before the game ever starts.
+// where the .bls are read from, and the command that fills the library before the game ever starts (BuildShaders,
+// declared in RenderHost.hpp).
 
 #pragma once
 
@@ -21,10 +22,4 @@ namespace wxl::host::app
     /// <game>\Cache\VulkanShaders, from the engine's log path when it lies in <game>\Logs (as the terminal starts it);
     /// empty otherwise.
     std::filesystem::path ShaderFolderOf(const wchar_t* logPath);
-
-    /// --build-shaders <game folder> [--cache <folder>] [--locale <xxXX>]: mounts <game>\Data as the client does
-    /// (assets::FileSystem, ArchiveChain.hpp), translates every program of the game's .bls into the library of
-    /// <game>\Cache\VulkanShaders (or --cache), writes the pack and prints the library's lines. The install may run it
-    /// after it copies the engine, so that even the first session reads every program from the pack.
-    int BuildShaders(int argc, wchar_t** argv);
 }
