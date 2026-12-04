@@ -8,7 +8,7 @@
 # The targets of this tree stay under their own names; each one also gets the alias WarcraftXLHost::<name>, the name a consumer sees
 # once the package is found, so the CMake of a plugin or an extension is the same in and out of this tree.
 
-set(WXL_HOST_PACKAGE_VERSION 1.2.0)
+set(WXL_HOST_PACKAGE_VERSION ${PROJECT_VERSION})
 set(WXL_HOST_PACKAGE_SDK_VERSION 1.2)
 set(WXL_HOST_PACKAGE_LIB_DIR "lib/${WXL_HOST_ARCH}")
 set(WXL_HOST_PACKAGE_CMAKE_DIR "lib/cmake/WarcraftXLHost")

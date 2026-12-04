@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.25)
 if(POLICY CMP0184)
     cmake_policy(SET CMP0184 NEW)
 endif()
-project(wxl-host VERSION 0.0.1 LANGUAGES CXX)
+project(wxl-host VERSION 1.2.0 LANGUAGES CXX)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(WxlHostTargets)
