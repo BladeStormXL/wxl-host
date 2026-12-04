@@ -17,7 +17,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 
-#include "../KeyedMutexProbe.hpp"
+#include "../SharedImageProbe.hpp"
 #include "bridges/gx/GxCapture.hpp"
 #include "bridges/gx/switch/SwitchDisplay.hpp"
 #include "wxl/host/capture/NativePass.hpp"
@@ -655,11 +655,11 @@ int main(int argc, char** argv)
         std::printf("engine not found: build the x64 tree first (--engine <wxl-host64.exe>)\n");
         return 2;
     }
-    // The display shares its images through keyed mutexes when the engine's GPU offers them: where D3D11 has no
-    // working ones the switch cannot run, and the test is skipped (exit code 77).
-    if (const char* gap = wxl::host::test::KeyedMutexGap())
+    // The display shares its images with the engine through NT handles (with a keyed mutex outside Wine, see
+    // Render.SwitchKeyedMutex): where D3D11 makes none the switch cannot run, and the test is skipped (exit code 77).
+    if (const char* gap = wxl::host::test::DefaultDeviceGap(&wxl::host::test::SharedHandleGap))
     {
-        std::printf("skipped: this D3D11 has no keyed mutex that works (%s)\n", gap);
+        std::printf("skipped: this D3D11 makes no NT handle for a shared image (%s)\n", gap);
         return 77;
     }
     doctest::Context context;

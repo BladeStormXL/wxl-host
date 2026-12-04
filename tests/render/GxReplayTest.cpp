@@ -3,7 +3,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "../KeyedMutexProbe.hpp"
+#include "../SharedImageProbe.hpp"
 #include "Dx9Assembler.hpp"
 #include "wxl/host/capture/Format.hpp"
 #include "wxl/host/capture/NativeM2.hpp"

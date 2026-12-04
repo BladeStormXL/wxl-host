@@ -103,6 +103,20 @@ namespace wxl::host::terminal::gx::vkdevice
         if (b.display) b.display->SetNativePasses(on);
     }
 
+    void SetKeyedMutex(int mode)
+    {
+        Backend& b = B();
+        if (b.keyedMutex == mode) return;
+        const bool started = b.display && b.display->Started();
+        wxl::Log::Info("gx switch: shared image (Render.SwitchKeyedMutex {}): {}{}", mode,
+                       mode == 1   ? "with a keyed mutex when the GPU has one"
+                       : mode == 0 ? "plain, the host waiting for each frame's GPU work before handing it over"
+                                   : "with a keyed mutex when the GPU has one, plain under Wine",
+                       started ? ": read when the switch starts, from the next launch" : "");
+        b.keyedMutex = mode;
+        if (b.display && !started) b.display->SetKeyedMutexMode(mode);
+    }
+
     NativeTarget Native()
     {
         Backend&     b = B();

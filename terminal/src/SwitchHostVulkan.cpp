@@ -80,6 +80,7 @@ namespace wxl::host::terminal::switchhost
         vk::SetAlphaTestVariants(render.SwitchAlphaTestVariants);
         vk::SetDisplayCheck(render.SwitchDisplayCheck);
         vk::SetNativePasses(render.SwitchNativePasses);
+        vk::SetKeyedMutex(render.SwitchKeyedMutex);
     }
 
     void SwitchHost::ApplyNativeM2(const RenderSettings& render)

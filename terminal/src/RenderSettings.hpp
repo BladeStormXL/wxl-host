@@ -28,7 +28,7 @@ struct WXL_SETTINGS("Render") RenderSettings
     WXL_SETTING(range(0, 1)) int Floor = 0;
 
     /// The game drawn by the host in Vulkan: Wow.exe makes no D3D9 device; every GX call goes to the host,
-    /// which renders the frame into an image Wow.exe shows through a small D3D11 device (keyed mutex, same frame).
+    /// which renders the frame into an image Wow.exe shows through a small D3D11 device (a shared image, same frame).
     /// Effects the extensions draw in D3D9 themselves (retail fog and water, colour grading, masked interface
     /// textures, scene depth) are not drawn. A missing GPU, floor or engine stops the game with its reason. Read at
     /// the start (restart the game). Lines: "gx switch (periodic, ...)" in wxl-core.log and wxl-host.log;
@@ -41,6 +41,13 @@ struct WXL_SETTINGS("Render") RenderSettings
     /// each frame ("waiting for a frame slot" up to 28 ms at p99 with 2). The client still waits for its
     /// own frame (same frame). Read at the start (restart the game). Line "frames in flight" in the host's log.
     WXL_SETTING(range(2, 3)) int SwitchFramesInFlight = 3;
+
+    /// With VulkanBackend: how the image the host renders reaches Wow.exe. 1: a shared image with a keyed mutex, the
+    /// order with Wow.exe's GPU work kept on the GPU. 0: a plain shared image, the host's thread waiting for the
+    /// frame's GPU work before it hands the image over. 2: 1, except under Wine (Proton included), whose keyed mutex
+    /// does not reach the other process: 0 there. A GPU without VK_KHR_win32_keyed_mutex takes 0 whatever this says.
+    /// Read at the start (restart the game). Lines "shared image" and "gx switch: started" (keyedMutex) in wxl-core.log.
+    WXL_SETTING(range(0, 2)) int SwitchKeyedMutex = 2;
 
     /// With VulkanBackend: the anisotropy of the textures read in the passes whose depth target is a texture (the
     /// client's shadow maps, CShadowCache with PCF: their casters' alpha cut) at most this; 0 as the textures ask, as

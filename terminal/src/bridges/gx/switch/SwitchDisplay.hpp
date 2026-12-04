@@ -131,6 +131,8 @@ namespace wxl::host::terminal::gx::sw
         void SetAlphaTestVariants(bool on);
         /// Render.SwitchNativePasses into the stream's control, read by the engine at each frame for its line.
         void SetNativePasses(bool on);
+        /// Render.SwitchKeyedMutex, before Start: 1 the keyed mutex when the GPU has it, 0 never, 2 not under Wine.
+        void SetKeyedMutexMode(int mode) { m_keyedMutexMode = mode; }
 
         /// The stream ring when the client ended its frame (where the host falls behind the client).
         struct RingAtPresent
@@ -237,6 +239,7 @@ namespace wxl::host::terminal::gx::sw
 
         bool     m_started    = false;
         bool     m_keyedMutex = true;
+        int      m_keyedMutexMode = 2;
         bool     m_tearing    = false;  ///< DXGI_FEATURE_PRESENT_ALLOW_TEARING (Windows 10 1607 and later)
         uint32_t m_width      = 0;
         uint32_t m_height     = 0;

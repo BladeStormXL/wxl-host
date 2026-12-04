@@ -103,7 +103,9 @@ namespace wxl::host::terminal::gx::sw
         std::lock_guard guard(m_replyLock);
         if (!m_gpu.floorMet)
             return error = m_gpu.line.empty() ? std::string("no GPU meets the Vulkan 1.3 floor") : m_gpu.line, false;
-        m_keyedMutex = m_gpu.keyedMutex;
+        // Wine's keyed mutex is local to the process that made the image: the engine's acquire of it fails.
+        const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+        m_keyedMutex    = m_gpu.keyedMutex && (m_keyedMutexMode == 1 || (m_keyedMutexMode == 2 && !wine));
         return true;
     }
 

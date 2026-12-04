@@ -125,6 +125,7 @@ namespace wxl::host::terminal::gx::vkdevice::internal
         int      pipelineWarm = -1;
         int      alphaTestVariants = -1;
         int      nativePasses = -1;
+        int      keyedMutex = -1;
         Samples  backlogKiB, frameKiB, behindFromPct;
 
         std::vector<uint8_t>                            emergency;

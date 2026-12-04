@@ -59,6 +59,10 @@ namespace wxl::host::terminal::gx::vkdevice
     /// stream's control (read at each frame); a line when it changes.
     void SetNativePasses(bool on);
 
+    /// Render.SwitchKeyedMutex (read when the switch starts): 1 a shared image with a keyed mutex, 0 a plain one, 2
+    /// the keyed mutex except under Wine; a line when it changes.
+    void SetKeyedMutex(int mode);
+
     /// What wxl.gxnative needs of the switch: whether it runs and the passes are on, the client's device, the
     /// back buffer's size and the frames presented.
     struct NativeTarget

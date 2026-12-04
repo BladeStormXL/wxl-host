@@ -407,6 +407,7 @@ namespace wxl::host::terminal::gx::vkdevice
             if (b.pipelineWarm >= 0) b.display->SetPipelineWarm(b.pipelineWarm != 0);
             if (b.alphaTestVariants >= 0) b.display->SetAlphaTestVariants(b.alphaTestVariants != 0);
             if (b.nativePasses >= 0) b.display->SetNativePasses(b.nativePasses != 0);
+            if (b.keyedMutex >= 0) b.display->SetKeyedMutexMode(b.keyedMutex);
         }
     }
 

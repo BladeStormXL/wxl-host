@@ -13,8 +13,9 @@ struct wxl::SettingsTraits<::RenderSettings>
         {"Adapter", WXL_SETTING_KIND_TEXT, "The host's GPU: its index in Vulkan's list, or vvvv:dddd (vendor and device, hexadecimal) as the engine's line\n\"host: render: adapter ...\" writes them. Empty: Windows' choice for Wow.exe, else the discrete GPU with the\nmost memory, else the integrated one.", 0.0, -1.0, 0.0, "input"},
         {"Probe", WXL_SETTING_KIND_BOOL, "The renderer's probe at the engine's start while VulkanBackend is off, a diagnostic (the Vulkan 1.3 floor on\nevery GPU, the GPU chosen, the line \"host: render gpu ...\"), on a thread of its own. Off: a Direct3D 9 game\nstarts nothing of Vulkan. VulkanBackend always runs the probe, whatever this setting says.", 0.0, -1.0, 0.0, "checkbox"},
         {"Floor", WXL_SETTING_KIND_INTEGER, "Below the Vulkan 1.3 floor, when the probe runs: 0 the reason in the engine's log and the game goes on (D3D9 mode:\nnothing of the game is drawn by the host), 1 the game stops with the reason (the rule once the game is drawn by\nthe host; forced by Render.VulkanBackend).", 0.0, 1.0, 0.0, "slider"},
-        {"VulkanBackend", WXL_SETTING_KIND_BOOL, "The game drawn by the host in Vulkan: Wow.exe makes no D3D9 device; every GX call goes to the host,\nwhich renders the frame into an image Wow.exe shows through a small D3D11 device (keyed mutex, same frame).\nEffects the extensions draw in D3D9 themselves (retail fog and water, colour grading, masked interface\ntextures, scene depth) are not drawn. A missing GPU, floor or engine stops the game with its reason. Read at\nthe start (restart the game). Lines: \"gx switch (periodic, ...)\" in wxl-core.log and wxl-host.log;\nGx.Capture writes a keyframe of it (.gxcap and the image the host made) in Logs\\captures.", 0.0, -1.0, 0.0, "checkbox"},
+        {"VulkanBackend", WXL_SETTING_KIND_BOOL, "The game drawn by the host in Vulkan: Wow.exe makes no D3D9 device; every GX call goes to the host,\nwhich renders the frame into an image Wow.exe shows through a small D3D11 device (a shared image, same frame).\nEffects the extensions draw in D3D9 themselves (retail fog and water, colour grading, masked interface\ntextures, scene depth) are not drawn. A missing GPU, floor or engine stops the game with its reason. Read at\nthe start (restart the game). Lines: \"gx switch (periodic, ...)\" in wxl-core.log and wxl-host.log;\nGx.Capture writes a keyframe of it (.gxcap and the image the host made) in Logs\\captures.", 0.0, -1.0, 0.0, "checkbox"},
         {"SwitchFramesInFlight", WXL_SETTING_KIND_INTEGER, "With VulkanBackend: the frames the host may have on the GPU at once (its command buffers and rings). 3: the\nframes that draw the far shadow cascade (one in two, about 15 ms of GPU) and those that do not (about 3 ms) even\nout, as their mean stays under the client's frame; 2: the host waits for the GPU of the frame two back before\neach frame (\"waiting for a frame slot\" up to 28 ms at p99 with 2). The client still waits for its\nown frame (same frame). Read at the start (restart the game). Line \"frames in flight\" in the host's log.", 2.0, 3.0, 0.0, "slider"},
+        {"SwitchKeyedMutex", WXL_SETTING_KIND_INTEGER, "With VulkanBackend: how the image the host renders reaches Wow.exe. 1: a shared image with a keyed mutex, the\norder with Wow.exe's GPU work kept on the GPU. 0: a plain shared image, the host's thread waiting for the\nframe's GPU work before it hands the image over. 2: 1, except under Wine (Proton included), whose keyed mutex\ndoes not reach the other process: 0 there. A GPU without VK_KHR_win32_keyed_mutex takes 0 whatever this says.\nRead at the start (restart the game). Lines \"shared image\" and \"gx switch: started\" (keyedMutex) in wxl-core.log.", 0.0, 2.0, 0.0, "slider"},
         {"SwitchShadowAnisotropy", WXL_SETTING_KIND_INTEGER, "With VulkanBackend: the anisotropy of the textures read in the passes whose depth target is a texture (the\nclient's shadow maps, CShadowCache with PCF: their casters' alpha cut) at most this; 0 as the textures ask, as\nD3D9. 1 saved about 4.5 ms of GPU on a frame with the shadow cascades and moved 0.3 %\nof the image's pixels, on the shadows' cut edges. Followed live (/wxl set wxl-host.SwitchShadowAnisotropy\n1); line \"shadow maps' textures\" in the host's log.", 0.0, 16.0, 0.0, "slider"},
         {"SwitchCaptureDeltas", WXL_SETTING_KIND_BOOL, "With VulkanBackend: the client's GX stream sends only what changed: the device state and the render states by\nfield, the pool bytes the client writes only where they differ from what the host holds. Off: the state by\nblocks of 64 bytes, every byte written. The image is the same either way (bench wxl-host-gx-capture-bench-x86,\non two captures: 0 pixel apart); on, the stream is 0.7 to 0.8 MiB a frame instead of 2.7 and the capture 0.1 to\n0.17 ms less of the main thread (the draws' caches, always on, give as much again). Followed live (/wxl set\nwxl-host.SwitchCaptureDeltas 0); line \"gx switch (periodic)\": stream KiB/frame by kind and the capture's cost.", 0.0, -1.0, 0.0, "checkbox"},
         {"SwitchPipelineWarm", WXL_SETTING_KIND_BOOL, "With VulkanBackend: the pipelines of the last sessions (their descriptions and programs kept beside the host's\npipeline cache, Cache\\wxl-host\\switch-pipelines.bin.warm) built again when the switch starts, on a thread of the\nhost's own, so that the frame that first needs one (the world's entry) finds it made: the same description, the\nsame pipeline and the same image. In one measurement, 172 pipelines took 78 ms of the world's entry frame, which\nthe client's main thread waited for. Off: each is built in the frame that first needs it. Read at the start\n(restart the game). Line \"pipelines' warm-up\" in the host's log.", 0.0, -1.0, 0.0, "checkbox"},
@@ -35,16 +36,17 @@ struct wxl::SettingsTraits<::RenderSettings>
         f(kInfos[2], s.Floor);
         f(kInfos[3], s.VulkanBackend);
         f(kInfos[4], s.SwitchFramesInFlight);
-        f(kInfos[5], s.SwitchShadowAnisotropy);
-        f(kInfos[6], s.SwitchCaptureDeltas);
-        f(kInfos[7], s.SwitchPipelineWarm);
-        f(kInfos[8], s.SwitchAlphaTestVariants);
-        f(kInfos[9], s.SwitchDisplayCheck);
-        f(kInfos[10], s.SwitchTexelsInSystemMemory);
-        f(kInfos[11], s.SwitchNativePasses);
-        f(kInfos[12], s.SwitchNativePassTest);
-        f(kInfos[13], s.SwitchGpuTrail);
-        f(kInfos[14], s.SwitchNativeM2);
-        f(kInfos[15], s.SwitchNativeM2DebugTint);
+        f(kInfos[5], s.SwitchKeyedMutex);
+        f(kInfos[6], s.SwitchShadowAnisotropy);
+        f(kInfos[7], s.SwitchCaptureDeltas);
+        f(kInfos[8], s.SwitchPipelineWarm);
+        f(kInfos[9], s.SwitchAlphaTestVariants);
+        f(kInfos[10], s.SwitchDisplayCheck);
+        f(kInfos[11], s.SwitchTexelsInSystemMemory);
+        f(kInfos[12], s.SwitchNativePasses);
+        f(kInfos[13], s.SwitchNativePassTest);
+        f(kInfos[14], s.SwitchGpuTrail);
+        f(kInfos[15], s.SwitchNativeM2);
+        f(kInfos[16], s.SwitchNativeM2DebugTint);
     }
 };
