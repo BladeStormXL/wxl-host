@@ -88,6 +88,7 @@ if(WXL_HOST_VULKAN AND WXL_HOST_ARCH STREQUAL "x86")
     target_link_libraries(wxl-host-gx-switch-x86 PRIVATE wxl-host-terminal-switch wxl-host-terminal-gx wxl-host-dep-doctest shell32)
     wxl_host_target_options(wxl-host-gx-switch-x86 STANDARD 20)
     add_test(NAME wxl-host-gx-switch-x86 COMMAND wxl-host-gx-switch-x86 --engine "${wxl_host_engine_exe}")
+    set_tests_properties(wxl-host-gx-switch-x86 PROPERTIES SKIP_RETURN_CODE 77)
     # The native programs the engine runs in the native pass test, those of the x64 tree's build.
     target_compile_definitions(wxl-host-gx-switch-x86 PRIVATE "WXL_HOST_NATIVE_EXTENSIONS=L\"${WXL_HOST_X64_BUILD_DIR}/Extensions\"")
 endif()

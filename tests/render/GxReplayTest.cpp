@@ -3,6 +3,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
+#include "../KeyedMutexProbe.hpp"
 #include "Dx9Assembler.hpp"
 #include "wxl/host/capture/Format.hpp"
 #include "wxl/host/capture/NativeM2.hpp"
@@ -1135,6 +1136,12 @@ TEST_CASE("GxSession SharedImage + Resize keeps caches and draws")
                                         &d3d, nullptr, &d3dCtx)));
     chosen->Release();
     factory->Release();
+    if (const char* gap = useKm ? wxl::host::test::KeyedMutexGap(d3d) : nullptr) {
+        d3dCtx->Release();
+        d3d->Release();
+        MESSAGE("skipped: the GPU shares through keyed mutexes and this D3D11 has none that work (", std::string(gap), ")");
+        return;
+    }
 
     struct SharedPair {
         ID3D11Texture2D* tex[2]   = {};
