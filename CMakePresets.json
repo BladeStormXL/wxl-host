@@ -10,18 +10,15 @@
     },
     {
       "name": "x64",
-      "displayName": "Moteur x64",
+      "displayName": "x64 engine",
       "inherits": "base",
       "architecture": "x64"
     },
     {
       "name": "x86",
-      "displayName": "Terminal x86 (extension WarcraftXL)",
+      "displayName": "x86 terminal (the WarcraftXL extension); give the SDK with -DCMAKE_PREFIX_PATH",
       "inherits": "base",
-      "architecture": "Win32",
-      "cacheVariables": {
-        "CMAKE_PREFIX_PATH": "${sourceDir}/../../_build/sdk-modern"
-      }
+      "architecture": "Win32"
     }
   ],
   "buildPresets": [
