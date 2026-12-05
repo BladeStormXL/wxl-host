@@ -317,7 +317,7 @@ typedef struct WXL_HostPluginDesc
 {
     uint32_t           structSize;
     uint32_t           order;      /**< Startup priority: lower starts first, higher stops first (default 500). */
-    const char*        name;       /**< Short stable identifier (e.g. "wxl-vulkan-api", "wxl-modern-m2"). */
+    const char*        name;       /**< Short stable identifier (e.g. "wxl-vulkan", "wxl-modern-m2"). */
     void*              user;       /**< Opaque pointer passed to lifecycle callbacks. */
     int (__cdecl*      OnStart)(void* user);
     void (__cdecl*     OnStop)(void* user);

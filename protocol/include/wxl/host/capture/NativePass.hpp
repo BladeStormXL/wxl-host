@@ -559,7 +559,7 @@ namespace wxl::host::capture {
     };
     static_assert(sizeof(NativeLightsHeader) == 16, "NativeLightsHeader is part of the stream's format");
 
-    /// Shared GPU point/spot light record (48 bytes, exact layout match with wxl::host::render::frame::GpuPointLight).
+    /// Shared GPU point/spot light record (48 bytes, exact layout match with the renderer's GPU point light).
     struct NativePointLight {
         float    position[3]; ///< world-space position (yards)
         float    radius;      ///< influence radius (yards; <= 0 disables)
