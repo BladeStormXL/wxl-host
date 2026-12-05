@@ -52,6 +52,7 @@ namespace wxl::host::protocol
         BenchBlob = 105,
         BenchBlobReply = 106,
         BenchBlobChunk = 107,
+        // Reserved, never reused: 27, 28, 29, 30, 31, 32.
     };
 
     /// First message of the terminal once the handshake is accepted.

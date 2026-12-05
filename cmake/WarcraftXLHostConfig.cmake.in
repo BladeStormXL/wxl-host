@@ -1,8 +1,8 @@
 # Package config of WarcraftXLHost (wxl_docs: host/package.md).
 #
 # The prefix holds an export file per architecture; the one that matches the consumer's pointer size is loaded:
-#   64-bit: WarcraftXLHost::protocol, ::capture, ::kernels
-#   32-bit: WarcraftXLHost::protocol, ::capture, ::kernels, ::settings (and the SDK, which ::settings needs)
+#   64-bit: WarcraftXLHost::protocol, ::capture, ::kernels, ::terminal-link
+#   32-bit: WarcraftXLHost::protocol, ::capture, ::kernels, ::terminal-link, ::settings (and the SDK, which ::settings needs)
 # Static libraries are built with the static C runtime (MultiThreaded, MultiThreadedDebug in Debug): a consumer built with MSVC sets
 # CMAKE_MSVC_RUNTIME_LIBRARY the same way.
 

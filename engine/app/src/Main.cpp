@@ -6,8 +6,8 @@
 //     [--defer-close 0|1] [--cold-reads] [--file-trace <path>|off] [--file-trace-mib <n>] [--inflate libdeflate|zlib]
 //     plugins: [--native-extensions <folder>] (the Extensions folder the plugins see; default: two folders above this exe)
 //       [--plugin <dll>] (a plugin loaded at start, with no x86 counterpart)
-//   The core has no Vulkan option: the Vulkan side is the plugin wxl-host-vulkan64.dll (engine/plugins/vulkan), which the
-//   terminal loads with its Render.* settings; the game's shader pack is built by wxl-host-vulkan-shaders64.exe.
+//   The core has no Vulkan option: the Vulkan side is the plugin wxl-host-vulkan64.dll, built outside this repository and
+//   loaded through the plugin host.
 //   wxl-host64.exe --warm <file or folder>...: the antivirus' first look at new DLLs
 // Without --section it says who it is and exits with code 2, so an install that starts it by mistake shows.
 // Exit codes: 0 stopped normally, 2 not started by a terminal, 3 fatal error, 4 handshake refused.

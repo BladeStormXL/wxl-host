@@ -33,6 +33,7 @@ foreach(expected
         include/wxl/host/protocol/VulkanOpcodes.hpp
         include/wxl/host/capture/Format.hpp
         include/wxl/host/kernels/Kernels.hpp
+        include/wxl/host/terminal/TerminalLink.hpp
         lib/cmake/WarcraftXLHost/WarcraftXLHostConfig.cmake
         lib/cmake/WarcraftXLHost/WarcraftXLHostConfigVersion.cmake
         lib/cmake/WarcraftXLHost/WarcraftXLHostTargets-${ARCH}.cmake)

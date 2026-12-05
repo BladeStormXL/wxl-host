@@ -2,8 +2,7 @@
 #
 # A build tree targets only one architecture:
 #   x64 -> the engine (engine/), the protocol and their tests;
-#   x86 -> the terminal (terminal/) and the Vulkan switch's in-game half (vulkan/), two WarcraftXL extensions, the protocol and
-#          their tests.
+#   x86 -> the terminal (terminal/, a WarcraftXL extension), the protocol and their tests.
 # Two ways to build both: the presets of CMakePresets.json (MSVC, -A x64 and -A Win32), or build.sh from Linux
 # (clang for mingw-w64, cmake/toolchain/mingw-x86_64.cmake and the SDK's mingw-i686.cmake). See wxl_docs: host/build.md.
 cmake_minimum_required(VERSION 3.25)
@@ -28,13 +27,9 @@ else()
     message(FATAL_ERROR "unknown architecture (CMAKE_SIZEOF_VOID_P=${CMAKE_SIZEOF_VOID_P})")
 endif()
 message(STATUS "wxl-host: ${WXL_HOST_ARCH} tree")
-# The installable package WarcraftXLHost (wxl_docs: host/package.md): protocol, capture, kernels and, in x86, settings.
+# The installable package WarcraftXLHost (wxl_docs: host/package.md): protocol, capture, kernels, the terminal's link and, in
+# x86, settings.
 include(WxlHostPackage)
-
-# Vulkan is optional. OFF: neither tree has any Vulkan code (the renderer, the switch with its wxl-vulkan extension, volk, VMA,
-# the shaders), DXC is not looked for, and the host runs with the client's Direct3D 9. The protocol is the same in both builds.
-option(WXL_HOST_VULKAN "Build the Vulkan renderer and the switch (OFF: the host and the Direct3D 9 mode only)" ON)
-message(STATUS "wxl-host: Vulkan ${WXL_HOST_VULKAN}")
 
 # A DLL is named after its target with every compiler: the launcher loads wxl-host-engine64.dll by that name, where
 # mingw-w64 would write libwxl-host-engine64.dll.
@@ -58,19 +53,12 @@ else()
 endif()
 set(WXL_HOST_ENGINE_EXE "${WXL_HOST_X64_BUILD_DIR}/engine/app${wxl_host_x64_config}/wxl-host64.exe" CACHE FILEPATH
     "wxl-host64.exe used by the x86 tests and bench")
-# The Vulkan plugin sits beside the engine (engine/plugins/vulkan); the x86 tests and bench load it into that engine.
-set(WXL_HOST_VULKAN_PLUGIN "${WXL_HOST_X64_BUILD_DIR}/engine/app${wxl_host_x64_config}/wxl-host-vulkan64.dll" CACHE FILEPATH
-    "wxl-host-vulkan64.dll used by the x86 tests and bench")
 
 if(WXL_HOST_ARCH STREQUAL "x64")
     add_subdirectory(engine)
 else()
-    # The two x86 extensions: the terminal (wxl-host) and the Vulkan switch's in-game half (wxl-vulkan, only with Vulkan).
     add_subdirectory(settings)
     add_subdirectory(terminal)
-    if(WXL_HOST_VULKAN)
-        add_subdirectory(vulkan)
-    endif()
 endif()
 
 wxl_host_package_install()

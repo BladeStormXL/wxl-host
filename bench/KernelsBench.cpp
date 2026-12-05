@@ -1,9 +1,7 @@
 // wxl-host-kernels-bench: each kernel's variants timed on this machine with nanobench (median of 11 epochs).
-//   hash: XXH3-64 per level, CRC-32C per level, against what the code hashes with today: FNV-1a byte by byte
-//         (Pipelines.cpp's key) and XXH64 (Hash64.hpp, the shader cache's key);
-//   copy: CopyStream per level against memcpy, into plain memory (wb), write-combined memory (wc: VirtualAlloc
-//         PAGE_WRITECOMBINE) and, in the x64 tree, the GPU memory the replay's staging ring maps (gpu: a buffer made
-//         like core::Frames' "frame staging"), from a cold source (a 512 MiB area walked through) or a hot one.
+//   hash: XXH3-64 per level, CRC-32C per level, against FNV-1a byte by byte and XXH64;
+//   copy: CopyStream per level against memcpy, into plain memory (wb) and write-combined memory (wc: VirtualAlloc
+//         PAGE_WRITECOMBINE), from a cold source (a 512 MiB area walked through) or a hot one.
 // Never run while the game runs (the bench loads the processor and the memory): it refuses to start then.
 //   wxl-host-kernels-bench-x64 [--quick] [--only hash|copy]
 
@@ -23,17 +21,6 @@
 
 #include <windows.h>
 #include <tlhelp32.h>
-
-#if WXL_HOST_KERNELS_BENCH_GPU
-#include "wxl/host/render/Probe.hpp"
-#if defined(_MSC_VER)
-#pragma warning(push, 0)
-#endif
-#include <vk_mem_alloc.h>
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
-#endif
 
 #include <cstdio>
 #include <cstring>
@@ -206,69 +193,8 @@ int main(int argc, char** argv)
     std::vector<Destination> destinations = { { "wb", plain.data() + (64 - (reinterpret_cast<uintptr_t>(plain.data()) & 63)) % 64, destinationSize } };
     if (wc) destinations.push_back({ "wc", wc, destinationSize });
 
-#if WXL_HOST_KERNELS_BENCH_GPU
-    render::ProbeOptions options;
-    wchar_t exe[MAX_PATH];
-    const DWORD exeChars = GetEnvironmentVariableW(L"WXL_HOST_TEST_WOW_EXE", exe, MAX_PATH);
-    if (exeChars && exeChars < MAX_PATH) options.exePath.assign(exe, exeChars); // the GPU Windows prefers for it, else none
-    const render::Logger quiet;
-    auto                 context = render::Context::Create(options, quiet);
-    render::rhi::Buffer  staging;
-    VkBuffer             sysBuffer     = VK_NULL_HANDLE;
-    VmaAllocation        sysAllocation = nullptr;
-    if (context)
-    {
-        render::rhi::BufferDesc desc;
-        desc.size  = destinationSize;
-        desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-        desc.use   = render::rhi::MemoryUse::CpuToGpu;
-        desc.name  = "kernels bench staging";
-        auto made  = context.Value()->Allocator().CreateBuffer(desc);
-        if (made)
-        {
-            staging = made.Value();
-            VkMemoryPropertyFlags flags = 0;
-            vmaGetAllocationMemoryProperties(context.Value()->Allocator().Handle(), staging.allocation, &flags);
-            std::printf("gpu: %s, the staging buffer's memory: %s%s%s%s\n", context.Value()->Device().Adapter().name.c_str(),
-                        flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ? "device-local " : "", flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ? "host-visible " : "",
-                        flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT ? "host-coherent " : "", flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT ? "host-cached" : "uncached (write-combined)");
-            destinations.push_back({ "gpu", static_cast<uint8_t*>(staging.mapped), destinationSize });
-        }
-        // The same buffer in the GPU's system-memory heap (host-visible, not device-local), for comparison.
-        VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
-        info.size  = destinationSize;
-        info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-        VmaAllocationCreateInfo where = {};
-        where.usage          = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
-        where.flags          = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-        where.requiredFlags  = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
-        where.preferredFlags = 0;
-        VmaAllocationInfo got = {};
-        if (vmaCreateBuffer(context.Value()->Allocator().Handle(), &info, &where, &sysBuffer, &sysAllocation, &got) == VK_SUCCESS)
-        {
-            VkMemoryPropertyFlags flags = 0;
-            vmaGetAllocationMemoryProperties(context.Value()->Allocator().Handle(), sysAllocation, &flags);
-            std::printf("gpu-sys: the second buffer's memory: %s%s\n", flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ? "device-local " : "system ",
-                        flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT ? "host-cached" : "uncached (write-combined)");
-            destinations.push_back({ "gpu-sys", static_cast<uint8_t*>(got.pMappedData), destinationSize });
-        }
-        else
-        {
-            std::printf("gpu: no staging buffer: %s\n", made.Failure().what.c_str());
-        }
-    }
-    else
-    {
-        std::printf("gpu: no Vulkan context: %s\n", context.Failure().what.c_str());
-    }
-#endif
-
     BenchCopy(quick, top, destinations);
 
-#if WXL_HOST_KERNELS_BENCH_GPU
-    if (context && staging.handle) context.Value()->Allocator().Destroy(staging);
-    if (context && sysBuffer) vmaDestroyBuffer(context.Value()->Allocator().Handle(), sysBuffer, sysAllocation);
-#endif
     if (wc) VirtualFree(wc, 0, MEM_RELEASE);
     return 0;
 }

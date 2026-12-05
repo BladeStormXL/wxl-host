@@ -1,7 +1,7 @@
 # The terminal: the WarcraftXL extension (Win32) that starts the x64 engine and talks with it.
 # Built like the other extensions (SDK 1.2, which imposes Win32 and C++20): wxl_docs: host/architecture/terminal.md.
-# The Vulkan switch is not here: it is the extension wxl-vulkan (vulkan/), which reaches the engine through the wxl.host service
-# this extension publishes (src/bridges/HostBridge.cpp).
+# The Vulkan switch is not here: it is another extension, built outside this repository, which reaches the engine through the
+# wxl.host service this extension publishes (src/bridges/HostBridge.cpp).
 find_package(WarcraftXL 1.2 CONFIG REQUIRED)
 
 wxl_add_extension(wxl-host

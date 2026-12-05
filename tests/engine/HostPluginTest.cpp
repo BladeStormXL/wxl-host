@@ -34,7 +34,6 @@ namespace
 
     std::wstring g_enginePath;
     std::string  g_pluginPathUtf8;
-    std::string  g_vulkanPluginUtf8;  ///< --vulkan-plugin: the Vulkan plugin's DLL; empty in a build without Vulkan
 
     constexpr uint32_t kAbsent = 0xFFFFFFFFu;  // WXL_HOST_SETTING_ABSENT
 
@@ -404,7 +403,7 @@ TEST_CASE("host plugin loader: a core without the Vulkan plugin refuses the term
     TerminalLink link;
     StartEngine(link);
 
-    // The folder holds no wxl-host-vulkan64.dll, as the folder of a core built or installed without the plugin.
+    // The folder holds no wxl-host-vulkan64.dll, as the folder of a core installed without the plugin.
     const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("wxl-host-no-plugin-" + std::to_string(GetCurrentProcessId()));
     const std::string           missing = PathToUtf8(folder / protocol::vulkan::kPluginFile);
     const std::string           settings = std::string(protocol::vulkan::settings::kVulkanBackend) + "=1\n";
@@ -415,29 +414,6 @@ TEST_CASE("host plugin loader: a core without the Vulkan plugin refuses the term
 
     // The engine goes on: another plugin loads.
     CHECK_MESSAGE(link.LoadPlugin(g_pluginPathUtf8.c_str(), "", sample::kProtocolVersion, error), error);
-    link.Stop();
-}
-
-TEST_CASE("host plugin loader: the Vulkan plugin loads with the switch off, declares its name and protocol, and stops")
-{
-    if (g_vulkanPluginUtf8.empty())
-    {
-        MESSAGE("no Vulkan plugin given (--vulkan-plugin): this build has no Vulkan");
-        return;
-    }
-    TerminalLink link;
-    StartEngine(link);
-    std::string error;
-
-    // The switch and the probe off: the plugin starts nothing (no Vulkan loader, no thread) and answers to nothing.
-    const std::string settings = std::string(protocol::vulkan::settings::kVulkanBackend) + "=0\n" + protocol::vulkan::settings::kProbe + "=0\n";
-    // Another protocol version fails the load, naming both.
-    CHECK_FALSE(link.LoadPlugin(g_vulkanPluginUtf8.c_str(), settings, protocol::vulkan::kProtocolVersion + 1, error));
-    CHECK_MESSAGE(error.find(protocol::vulkan::kPluginName) != std::string::npos, error);
-    CHECK_MESSAGE(error.find("speaks protocol 1") != std::string::npos, error);
-    REQUIRE_MESSAGE(link.LoadPlugin(g_vulkanPluginUtf8.c_str(), settings, protocol::vulkan::kProtocolVersion, error), error);
-    // A second load of the same file is accepted as already loaded.
-    CHECK_MESSAGE(link.LoadPlugin(g_vulkanPluginUtf8.c_str(), "", protocol::vulkan::kProtocolVersion, error), error);
     link.Stop();
 }
 
@@ -457,11 +433,6 @@ int wmain(int argc, wchar_t** argv)
         if (std::wcscmp(argv[i], L"--plugin") == 0 && i + 1 < argc)
         {
             g_pluginPathUtf8 = PathToUtf8(std::filesystem::path(argv[++i]));
-            continue;
-        }
-        if (std::wcscmp(argv[i], L"--vulkan-plugin") == 0 && i + 1 < argc)
-        {
-            g_vulkanPluginUtf8 = PathToUtf8(std::filesystem::path(argv[++i]));
             continue;
         }
         narrowArgs.push_back(PathToUtf8(std::filesystem::path(argv[i])));

@@ -37,14 +37,6 @@ function(wxl_host_wide_main target)
     endif()
 endfunction()
 
-# wxl_host_ms_asm(<target>): code with MSVC's x86 assembly (__asm blocks, __declspec(naked) stubs). clang reads it
-# with the options the SDK gives extensions (wxl_compile_options); MSVC needs none.
-function(wxl_host_ms_asm target)
-    if(NOT MSVC)
-        target_compile_options(${target} PRIVATE -fms-extensions -fasm-blocks)
-    endif()
-endfunction()
-
 # Options for all our own code (not the dependencies of deps/).
 function(wxl_host_target_options target)
     cmake_parse_arguments(PARSE_ARGV 1 arg "" "STANDARD" "")

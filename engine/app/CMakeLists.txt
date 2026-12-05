@@ -4,8 +4,8 @@
 # (wxl-host64.exe, Launcher.cpp). Windows' antivirus holds the start of an exe it does not know yet (0.4 to
 # 10 s, measured), not a DLL loaded by a known one: with the engine in the DLL, a new build costs no such hold.
 #
-# The core knows nothing of Vulkan: the Vulkan side is the plugin engine/plugins/vulkan (wxl-host-vulkan64.dll), loaded by the
-# terminal through the plugin host. A core built without that plugin answers the terminal's plugin load with a failure.
+# The core knows nothing of Vulkan: the Vulkan side is a host plugin built outside this repository (wxl-host-vulkan64.dll),
+# loaded through the plugin host. An engine folder without that plugin answers its load with a failure.
 set(wxl_host_engine_sources src/Main.cpp src/Bench.cpp)
 set(wxl_host_engine_link wxl-host-foundation wxl-host-runtime wxl-host-link wxl-host-gateway wxl-host-assets wxl-host-kernels dbghelp)
 add_library(wxl-host-engine64 SHARED ${wxl_host_engine_sources})

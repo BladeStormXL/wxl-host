@@ -60,12 +60,22 @@ local function fnv1a64(s)
     return string.format("0x%04X%04X%04X%04XULL", h[4], h[3], h[2], h[1])
 end
 
+-- Reserved ids: those of retired messages, given to no message. They change no layout, so they stay out of the
+-- fingerprint.
+local reserved = {}
+for _, id in ipairs(schema.reserved or {}) do
+    if type(id) ~= "number" or id < 1 or id > 65535 then fail("reserved id %s outside 1..65535", tostring(id)) end
+    if reserved[id] then fail("id %d reserved twice", id) end
+    reserved[id] = true
+end
+
 -- Layout and canonical form.
 local canon = { string.format("%s %d.%d", schema.name, schema.version.major, schema.version.minor) }
 local seenId, seenName = {}, {}
 local layouts = {}
 for _, m in ipairs(schema.messages) do
     if type(m.id) ~= "number" or m.id < 1 or m.id > 65535 then fail("%s: id outside 1..65535", tostring(m.name)) end
+    if reserved[m.id] then fail("%s: id %d is reserved", m.name, m.id) end
     if seenId[m.id] then fail("id %d used by %s and %s", m.id, seenId[m.id], m.name) end
     if seenName[m.name] then fail("message %s defined twice", m.name) end
     if m.from ~= "terminal" and m.from ~= "engine" then fail("%s: from = terminal or engine", m.name) end
@@ -123,6 +133,11 @@ w("")
 w("    enum class MessageId : uint16_t")
 w("    {")
 for _, l in ipairs(layouts) do w("        %s = %d,", l.msg.name, l.msg.id) end
+if schema.reserved and #schema.reserved > 0 then
+    local ids = {}
+    for i, id in ipairs(schema.reserved) do ids[i] = tostring(id) end
+    w("        // Reserved, never reused: %s.", table.concat(ids, ", "))
+end
 w("    };")
 for _, l in ipairs(layouts) do
     local m = l.msg

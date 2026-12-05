@@ -1,5 +1,5 @@
 // Groups several WXL_SETTINGS structures of one extension into a single `WXL_SettingsApi::Declare` call
-// while keeping each structure's section (`[Terminal]` and `[Files]` for wxl-host, `[Render]` and `[Gx]` for wxl-vulkan) in the
+// while keeping each structure's section (`[Terminal]` and `[Files]` for wxl-host) in the
 // `.ini`. Prevents the Lua bridge of `wxl-core` from registering only the first declared structure (1 key).
 // Keys are looked up by name alone: the keys of the structures of one extension are distinct.
 

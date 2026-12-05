@@ -22,9 +22,6 @@ wxl_host_add_library(wxl-host-assets
         src/ClientFilesLookup.cpp
         src/ArchiveChain.cpp
         src/FileSystem.cpp
-        src/m2/M2ModelParser.cpp
-        src/m2/M2SkinParser.cpp
-        src/m2/M2SkelAnimParser.cpp
         src/Path.cpp
         src/Internal/ChainMount.cpp
         src/Internal/DiskHash.cpp
@@ -57,7 +54,6 @@ wxl_host_add_test(wxl-host-assets-tests
         ${wxl_host_assets_tests}/HostileArchiveTest.cpp
         ${wxl_host_assets_tests}/InflateTest.cpp
         ${wxl_host_assets_tests}/LooseFolderTest.cpp
-        ${wxl_host_assets_tests}/M2AssetTest.cpp
         ${wxl_host_assets_tests}/PathTest.cpp
         ${wxl_host_assets_tests}/MountTest.cpp
         ${wxl_host_assets_tests}/MutatedArchiveTest.cpp

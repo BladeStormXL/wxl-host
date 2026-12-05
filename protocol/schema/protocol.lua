@@ -4,7 +4,7 @@
 -- Rules (enforced by the generator):
 --   types: u8 u16 u32 u64 i8 i16 i32 i64 f32 f64 handle, or an array such as "u8[64]";
 --   no pointer, no bool, no size_t, no implicit padding (write a "pad" field);
---   a message's size is a multiple of 8; ids are unique and never reused.
+--   a message's size is a multiple of 8; ids are unique and never reused: a retired message's id goes to `reserved`.
 -- Changing a field changes the schema fingerprint: terminal and engine must then be rebuilt together.
 --
 -- The section layout itself (header, rings, slots) is wxl/host/transport/Section.hpp, versioned by its own
@@ -13,6 +13,10 @@
 return {
     name    = "wxl-host",
     version = { major = 0, minor = 8 },
+
+    -- The ids of retired messages, never given again (the generator refuses them). 27 to 32: the Vulkan switch's six
+    -- messages, now messages of the Vulkan plugin (opcodes 520 to 525 of the plugin band, VulkanOpcodes.hpp).
+    reserved = { 27, 28, 29, 30, 31, 32 },
 
     messages = {
         -- Link.
@@ -73,9 +77,6 @@ return {
                 { "u32", "workMicros" },
             },
         },
-
-        -- Ids 27 to 32 are reserved and unused: the Vulkan switch's six messages are messages of the Vulkan plugin (opcodes 520
-        -- to 525 of the plugin band, protocol/include/wxl/host/protocol/VulkanOpcodes.hpp). They are never reused.
 
         -- Files: Wow.exe asks, the engine opens the archives and reads every file. Calls from the
         -- terminal; a request's variable part (a path, a name) follows its fixed fields, in the client's ANSI code
