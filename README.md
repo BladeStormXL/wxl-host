@@ -19,14 +19,14 @@ Both builds need CMake 3.25 or newer and an installed WarcraftXL SDK 1.2 prefix 
 
 The host has no renderer. The Vulkan renderer is a host plugin (`wxl-host-vulkan64.dll`) with an x86 extension of its own, built outside this repository against the installed CMake package `WarcraftXLHost` (both trees installed into one prefix with `cmake --install`: protocol, capture, kernels, the terminal's link and, in x86, settings). Without it the game runs on the client's Direct3D 9, its files served by the engine.
 
-**Windows** (Visual Studio 2026, MSVC 19.5 or newer):
+**Windows** (Visual Studio 2022 or newer, with the x86 and x64 C++ tools):
 
 ```powershell
-cmake -S . -B build/x64 -G "Visual Studio 18 2026" -A x64
+cmake -S . -B build/x64 -A x64
 cmake --build build/x64 --config Release --parallel
 ctest --test-dir build/x64 -C Release --output-on-failure
 
-cmake -S . -B build/x86 -G "Visual Studio 18 2026" -A Win32 -DCMAKE_PREFIX_PATH="<sdk-install-prefix>"
+cmake -S . -B build/x86 -A Win32 -DCMAKE_PREFIX_PATH="<sdk-install-prefix>"
 cmake --build build/x86 --config Release --parallel
 ctest --test-dir build/x86 -C Release --output-on-failure
 ```
