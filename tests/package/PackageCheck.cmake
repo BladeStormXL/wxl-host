@@ -32,6 +32,13 @@ foreach(expected
         include/wxl/HostPluginApi.h
         include/wxl/host/protocol/VulkanOpcodes.hpp
         include/wxl/host/capture/Format.hpp
+        include/wxl/host/capture/NativeFrameBlock.hpp
+        include/wxl/host/capture/NativeM2.hpp
+        include/wxl/host/capture/NativeM2Encoding.hpp
+        include/wxl/host/capture/NativeM2Instances.hpp
+        include/wxl/host/capture/NativeM2SlotState.hpp
+        include/wxl/host/capture/NativePass.hpp
+        include/wxl/host/capture/NativeSceneData.hpp
         include/wxl/host/kernels/Kernels.hpp
         include/wxl/host/terminal/TerminalLink.hpp
         lib/cmake/WarcraftXLHost/WarcraftXLHostConfig.cmake

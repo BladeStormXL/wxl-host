@@ -13,7 +13,7 @@ if(WXL_HOST_ARCH STREQUAL "x86")
 endif()
 
 # FilesReplay: a file trace played again through the real link and engine, against the game folder.
-add_executable(wxl-host-files-replay-${WXL_HOST_ARCH} FilesReplay.cpp)
+add_executable(wxl-host-files-replay-${WXL_HOST_ARCH} FilesReplay.cpp FilesReplayTrace.cpp)
 target_link_libraries(wxl-host-files-replay-${WXL_HOST_ARCH} PRIVATE wxl-host-terminal-link)
 wxl_host_target_options(wxl-host-files-replay-${WXL_HOST_ARCH} STANDARD 20)
 

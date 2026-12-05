@@ -31,7 +31,7 @@ if(WXL_HOST_ARCH STREQUAL "x64")
     wxl_host_add_test(wxl-host-task-table SOURCES engine/TaskTableTest.cpp LINK wxl-host-runtime wxl-host-dep-doctest)
     wxl_host_add_test(wxl-host-foundation-tests SOURCES engine/AtomicFileTest.cpp LINK wxl-host-foundation wxl-host-dep-doctest)
 
-    add_library(wxl-host-sample-plugin64 SHARED engine/SampleHostPlugin.cpp)
+    add_library(wxl-host-sample-plugin64 SHARED engine/SampleHostPlugin.cpp engine/SamplePluginFiles.cpp engine/SamplePluginScheduler.cpp)
     target_link_libraries(wxl-host-sample-plugin64 PRIVATE wxl-host-protocol)
     wxl_host_target_options(wxl-host-sample-plugin64)
 
