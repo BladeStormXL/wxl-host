@@ -7,6 +7,7 @@
 
 #include "wxl/host/terminal/TerminalLink.hpp"
 
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -58,10 +59,10 @@ namespace
         std::vector<uint8_t>    data;
     };
 
-    Opened OpenFile(terminal::TerminalLink& link, const char* name, uint32_t flags, uint32_t prefetch)
+    Opened OpenFile(terminal::TerminalLink& link, const char* name, uint32_t flags, uint32_t prefetch, uint32_t archive = 0)
     {
         Opened                 out;
-        protocol::FileOpen     open{ 0, flags, static_cast<uint32_t>(std::strlen(name)), prefetch };
+        protocol::FileOpen     open{ archive, flags, static_cast<uint32_t>(std::strlen(name)), prefetch };
         CHECK(Call(link, protocol::MessageId::FileOpen, open, name, [&](const CallReply& r) {
                   std::memcpy(&out.header, r.inlineData, sizeof(out.header));
                   const uint8_t* data = r.data ? r.data : r.inlineData + sizeof(out.header);
@@ -108,8 +109,18 @@ TEST_CASE("files: the chain asked through the link, tables and large files read 
     CHECK(OpenArchive(link, "Data\\lichking.MPQ", 48) != 0);
     CHECK(OpenArchive(link, "Data\\common.MPQ", 47) != 0);
     CHECK(OpenArchive(link, "Data\\common-2.MPQ", 46) != 0);
-    CHECK(OpenArchive(link, "Data\\frFR\\locale-frFR.MPQ", 45) != 0);
+    const uint32_t locale = OpenArchive(link, "Data\\frFR\\locale-frFR.MPQ", 45);
+    CHECK(locale != 0);
     CHECK(OpenArchive(link, "Data\\patch-9.MPQ", 66) == 0); // not there: refused, as the client's open fails
+
+    // An archive's own name list, opened on that archive only: what SFile::List reads (the terminal's ListDetour), so
+    // that InitializeAddOns finds the Blizzard addons of the locale archive without an Interface\AddOns folder on disk.
+    Opened names = OpenFile(link, "(listfile)", 0, 16u << 20, locale);
+    REQUIRE(names.header.error == 0);
+    CHECK(names.data.size() == names.header.size);
+    std::string listed(names.data.begin(), names.data.end());
+    for (char& c : listed) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    CHECK(listed.find("interface\\addons\\blizzard_achievementui\\blizzard_achievementui.toc") != std::string::npos);
 
     // A small table whole with the open; Map.dbc starts with its signature.
     Opened map = OpenFile(link, "DBFilesClient\\Map.dbc", 0, 16u << 20);
