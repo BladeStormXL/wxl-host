@@ -54,6 +54,11 @@ namespace wxl::host::assets {
     /// layer turns them into the ANSI code page before each call to Windows (ToNative 0x00433650).
     [[nodiscard]] std::filesystem::path ClientPath(std::string_view path);
 
+    /// A path of the disk as UTF-8 text, for a log line or an answer: the client's names beside it are UTF-8, and
+    /// path::string() gives the ANSI code page instead (and, in some standard libraries, throws for a path that
+    /// code page does not hold).
+    [[nodiscard]] std::string PathText(const std::filesystem::path& path);
+
     struct ClientFilesOptions {
         /// The client's base path (SFile::m_basePath 0x00B32360), the folder relative names start from, and
         /// its current directory when it is empty. From the client's bytes: ClientPath.

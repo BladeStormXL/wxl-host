@@ -54,6 +54,9 @@ namespace wxl::host::assets::internal {
     /// the code page holds comes back unchanged; another one comes back as a name the client cannot open.
     [[nodiscard]] std::wstring DiskNameAsListed(std::wstring_view name);
 
+    /// UTF-16 as UTF-8 (WideCharToMultiByte(CP_UTF8), which replaces an unpaired surrogate and never fails).
+    [[nodiscard]] std::string ToUtf8(std::wstring_view text);
+
     class DiskHash {
         public:
         struct Entry {

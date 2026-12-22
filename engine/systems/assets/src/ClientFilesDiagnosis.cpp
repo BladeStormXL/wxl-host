@@ -214,10 +214,11 @@ namespace wxl::host::assets {
                 return out;
             }
         }
-        const std::string base = state->options.basePath.string() + (state->options.basePath.string().ends_with('\\') ? "" : "\\");
+        // The answer is UTF-8, as the name it is made with.
+        const std::wstring& root = state->options.basePath.native();
+        const std::wstring wideBase = root + (root.ends_with(L'\\') ? L"" : L"\\");
+        const std::string base = internal::ToUtf8(wideBase);
         for (const std::string& folder : {std::string(), state->options.dataPath, state->options.dataPath2}) {
-            const std::wstring& root = state->options.basePath.native();
-            const std::wstring wideBase = root + (root.ends_with(L'\\') ? L"" : L"\\");
             if (folder.empty() && !base.empty() && Probe(wideBase + ClientNameOnDisk(backslashed)) == 1) {
                 set("disk", base + backslashed, "form");
                 return out;

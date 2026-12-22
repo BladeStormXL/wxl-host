@@ -490,6 +490,28 @@ TEST_CASE("a name not found is diagnosed: Storm's own lookup replayed, and the o
     CHECK(absent.variant.empty());
 }
 
+TEST_CASE("the diagnosis names a file of the game folder in UTF-8, the folder's own name included") {
+    // The answer goes beside the client's names, which are UTF-8. The game folder is a path of the disk: its
+    // name is given as it is there, whatever the ANSI code page of this machine holds.
+    TempGame outer;
+    const std::filesystem::path root = outer.root / L"Jeu d'\u00E9t\u00E9"; // e acute, twice
+    WriteText(root / "Loose" / "Only.txt", "loose");
+    ClientFilesOptions options;
+    options.basePath = root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    const MissingDiagnosis d = files.Diagnose("Loose/Only.txt", 0);
+    CHECK_FALSE(d.stormFound);
+    CHECK(d.variantKind == "form");
+    CHECK(d.variant == "disk: " + Encode(root.native(), CP_UTF8) + "\\Loose\\Only.txt");
+    CHECK(d.variant.ends_with("\\Jeu d'\xC3\xA9t\xC3\xA9\\Loose\\Only.txt"));
+    CHECK(PathText(root) == Encode(root.native(), CP_UTF8));
+    CHECK(PathText({}).empty());
+}
+
 namespace {
 
     std::string TestData() {

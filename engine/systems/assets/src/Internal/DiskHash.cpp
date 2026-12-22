@@ -47,17 +47,6 @@ namespace wxl::host::assets::internal {
             return out;
         }
 
-        std::string ToUtf8(std::wstring_view text) {
-            if (text.empty()) {
-                return {};
-            }
-            const int size = static_cast<int>(text.size());
-            const int bytes = WideCharToMultiByte(CP_UTF8, 0, text.data(), size, nullptr, 0, nullptr, nullptr);
-            std::string out(static_cast<size_t>(bytes > 0 ? bytes : 0), '\0');
-            WideCharToMultiByte(CP_UTF8, 0, text.data(), size, out.data(), bytes, nullptr, nullptr);
-            return out;
-        }
-
         void LowerInPlace(std::string& text) {
             for (char& c : text) {
                 c = core::ToLowerAscii(c);
@@ -69,6 +58,17 @@ namespace wxl::host::assets::internal {
         }
 
     } // namespace
+
+    std::string ToUtf8(std::wstring_view text) {
+        if (text.empty()) {
+            return {};
+        }
+        const int size = static_cast<int>(text.size());
+        const int bytes = WideCharToMultiByte(CP_UTF8, 0, text.data(), size, nullptr, 0, nullptr, nullptr);
+        std::string out(static_cast<size_t>(bytes > 0 ? bytes : 0), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, text.data(), size, out.data(), bytes, nullptr, nullptr);
+        return out;
+    }
 
     std::wstring ClientNameOnDisk(std::string_view name) {
         const std::wstring wide = Decode(name, CP_UTF8);

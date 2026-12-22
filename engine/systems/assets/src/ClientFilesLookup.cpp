@@ -49,6 +49,10 @@ namespace wxl::host::assets {
         return std::filesystem::path(ClientNameOnDisk(path));
     }
 
+    std::string PathText(const std::filesystem::path& path) {
+        return internal::ToUtf8(path.native());
+    }
+
     Found ClientFiles::State::OldFindFile(std::string_view name) {
         // The base path is already a path of the disk; what the client appends to it is UTF-8 that its file layer
         // turns into the ANSI code page (GetFileInfo 0x00454CF0).

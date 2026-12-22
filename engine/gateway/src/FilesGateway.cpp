@@ -67,17 +67,17 @@ namespace wxl::host::gateway
             m_missing = std::make_unique<MissingJournal>(m_options.missingPath, m_options.terminalPid);
             foundation::Log::Info("files: names the client does not find kept in {}, each with its count, callers and what it is "
                                   "(storm's own lookup replayed, other forms)",
-                                  m_options.missingPath.string());
+                                  assets::PathText(m_options.missingPath));
         }
         if (!m_options.tracePath.empty())
         {
             m_trace = std::make_unique<Trace>(m_options.tracePath, m_options.traceCapBytes, m_scheduler.Io());
             if (m_trace->Valid())
                 foundation::Log::Info("files: trace {} (cap {} MiB): every file call with its times, for the replay bench (bench/FilesReplay)",
-                                      m_options.tracePath.string(), m_options.traceCapBytes >> 20);
+                                      assets::PathText(m_options.tracePath), m_options.traceCapBytes >> 20);
             else
             {
-                foundation::Log::Info("files: trace {} could not be created (error {})", m_options.tracePath.string(), GetLastError());
+                foundation::Log::Info("files: trace {} could not be created (error {})", assets::PathText(m_options.tracePath), GetLastError());
                 m_trace.reset();
             }
         }
@@ -143,8 +143,9 @@ namespace wxl::host::gateway
             std::memcpy(replyBuffer, &reply, sizeof(reply));
             return;
         }
-        foundation::Log::Info("assets: the client's base path '{}', data path '{}', data path 2 '{}', locale {}", options.basePath.string(),
-                              options.dataPath, options.dataPath2, options.locale);
+        // The base path is logged in UTF-8, as the data paths and the locale beside it are.
+        foundation::Log::Info("assets: the client's base path '{}', data path '{}', data path 2 '{}', locale {}",
+                              assets::PathText(options.basePath), options.dataPath, options.dataPath2, options.locale);
         auto started = assets::ClientFiles::Start(options, assets::core::Logger(&LogSink, nullptr));
         if (!started)
         {
