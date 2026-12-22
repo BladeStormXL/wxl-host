@@ -49,9 +49,14 @@ namespace wxl::host::assets {
         inline constexpr uint32_t kChainOnly = 0x40000000u;
     }
 
+    /// A path as the client holds it, as the path of the disk its file layer reaches with it. The client's paths
+    /// are UTF-8 (its base path comes from GetModuleFileNameUTF8 through OsGetExePath 0x0086BEA0) and its file
+    /// layer turns them into the ANSI code page before each call to Windows (ToNative 0x00433650).
+    [[nodiscard]] std::filesystem::path ClientPath(std::string_view path);
+
     struct ClientFilesOptions {
         /// The client's base path (SFile::m_basePath 0x00B32360), the folder relative names start from, and
-        /// its current directory when it is empty.
+        /// its current directory when it is empty. From the client's bytes: ClientPath.
         std::filesystem::path basePath;
         /// s_dataPath 0x00B32258 ("Data\") and s_dataPath2 0x00B32150 (usually empty).
         std::string dataPath = "Data\\";

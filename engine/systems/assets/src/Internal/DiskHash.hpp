@@ -11,6 +11,8 @@
 // extension and typed as an archive and a compressed file, which the client's OpenEx then refuses
 // (SFile2-Core.cpp OpenEx: those types open nothing). The first key wins: the base path's files before the
 // data path's. Keys compare without case (FileHashCompare 0x00430580, _stricmp), '/' is not folded.
+// Keys are UTF-8, as the client's names are (DiskNameAsListed below); _stricmp compares their bytes, so only the
+// ASCII letters are without case.
 //
 // A table is built once, at its first lookup (s_fileHashBuilt), and is not kept up to date with the disk. The
 // client throws its own away with SFile::RebuildHash 0x00423D70 whenever it has made or removed a loose file
@@ -38,6 +40,19 @@ namespace wxl::host::assets::internal {
         Archive,    ///< "<name>.MPQ" keyed as "<name>": found, but OpenEx opens nothing
         Compressed, ///< "<name>.bz" keyed as "<name>": found, but OpenEx opens nothing
     };
+
+    /// The client's names and paths are UTF-8; its file layer turns each into the ANSI code page before it calls
+    /// Windows (Blizzard::StringConversion_CodepageToUTF8::ToNative 0x00433650 in System_File::Open 0x00455730,
+    /// GetFileInfo 0x00454CF0, ProcessDirFast 0x00454B50: UTF-8 to UTF-16, then WideCharToMultiByte(CP_ACP) with
+    /// "_" for what the code page cannot hold), and Windows turns that back into UTF-16. The path on disk that
+    /// @p name reaches that way: the same file as the client, and none where the client reaches none.
+    /// Bytes that are not UTF-8 are read as Windows reads them, not as the client's own decoder (0x00428B00) does.
+    [[nodiscard]] std::wstring ClientNameOnDisk(std::string_view name);
+
+    /// A name of the disk as the client's scan gets it: FindFirstFileA gives it in the ANSI code page (best fit,
+    /// '?' for what the code page cannot hold) and System_File::FromNativeName 0x00433590 reads that back. A name
+    /// the code page holds comes back unchanged; another one comes back as a name the client cannot open.
+    [[nodiscard]] std::wstring DiskNameAsListed(std::wstring_view name);
 
     class DiskHash {
         public:

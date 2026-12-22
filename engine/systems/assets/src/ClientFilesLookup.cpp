@@ -12,16 +12,6 @@
 
 namespace wxl::host::assets::internal::client {
 
-    std::wstring WidenAnsi(std::string_view text) {
-        if (text.empty()) {
-            return {};
-        }
-        const int count = MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-        std::wstring out(static_cast<size_t>(count), L'\0');
-        MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), out.data(), count);
-        return out;
-    }
-
     std::wstring DiskKey(const std::filesystem::path& path) {
         std::wstring key = std::filesystem::weakly_canonical(path).native();
         CharLowerBuffW(key.data(), static_cast<DWORD>(key.size()));
@@ -53,18 +43,25 @@ namespace wxl::host::assets {
     using internal::client::FileNameOf;
     using internal::client::Found;
     using internal::client::Probe;
-    using internal::client::WidenAnsi;
+    using internal::ClientNameOnDisk;
+
+    std::filesystem::path ClientPath(std::string_view path) {
+        return std::filesystem::path(ClientNameOnDisk(path));
+    }
 
     Found ClientFiles::State::OldFindFile(std::string_view name) {
-        const std::string& base = options.basePath.string();
-        const auto disk = [&](std::string_view a, std::string_view b, std::string_view c = {}, std::string_view d = {}) {
-            std::string path;
-            path.append(a).append(b).append(c).append(d);
-            return WidenAnsi(path);
+        // The base path is already a path of the disk; what the client appends to it is UTF-8 that its file layer
+        // turns into the ANSI code page (GetFileInfo 0x00454CF0).
+        const std::wstring& base = options.basePath.native();
+        const auto disk = [&](std::wstring_view a, std::string_view b, std::string_view c = {}, std::string_view d = {}) {
+            std::string rest;
+            rest.append(b).append(c).append(d);
+            return std::wstring(a) + ClientNameOnDisk(rest);
         };
         const auto file = [](std::wstring path) { return Found{Found::Kind::Disk, 0, {}, std::move(path)}; };
         const Found unopenable{Found::Kind::Unopenable};
-        const std::string basePath = options.basePath.empty() ? std::string() : base + (base.ends_with('\\') ? "" : "\\");
+        const std::wstring basePath = options.basePath.empty() ? std::wstring() : base + (base.ends_with(L'\\') ? L"" : L"\\");
+        const std::wstring_view none;
         if (std::wstring p = disk(basePath, name); Probe(p) == 1) {
             return file(p);
         }
@@ -80,10 +77,10 @@ namespace wxl::host::assets {
             return kind == 1 ? unopenable : Found{};
         }
         if (!basePath.empty()) {
-            if (std::wstring p = disk(options.dataPath, name); Probe(p) == 1) {
+            if (std::wstring p = disk(none, options.dataPath, name); Probe(p) == 1) {
                 return file(p);
             }
-            if (std::wstring p = disk(options.dataPath, name, ".bz"); Probe(p) == 1) {
+            if (std::wstring p = disk(none, options.dataPath, name, ".bz"); Probe(p) == 1) {
                 return unopenable;
             }
         }

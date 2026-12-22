@@ -86,9 +86,6 @@ namespace wxl::host::assets::internal::client {
         std::wstring disk;    ///< for Disk
     };
 
-    /// @p text in the client's ANSI code page, as UTF-16.
-    [[nodiscard]] std::wstring WidenAnsi(std::string_view text);
-
     /// @p path made absolute and lower case: the key of an archive opened ahead of the requests.
     [[nodiscard]] std::wstring DiskKey(const std::filesystem::path& path);
 

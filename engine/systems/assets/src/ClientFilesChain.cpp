@@ -26,10 +26,10 @@ namespace wxl::host::assets {
     using internal::client::DiskKey;
     using internal::client::NotFound;
     using internal::client::Probe;
-    using internal::client::WidenAnsi;
+    using internal::ClientNameOnDisk;
 
     std::filesystem::path ClientFiles::State::Resolve(std::string_view clientPath) const {
-        std::filesystem::path path(WidenAnsi(clientPath));
+        std::filesystem::path path(ClientNameOnDisk(clientPath));
         return path.is_absolute() ? path : options.basePath / path;
     }
 
@@ -165,9 +165,9 @@ namespace wxl::host::assets {
         const ClientFilesOptions& options = state->options;
         // The chain the client will ask for, opened ahead on several threads. A planning failure is not
         // fatal: the requests then open their archives one by one.
-        const std::filesystem::path data = state->options.basePath / std::filesystem::path(WidenAnsi(state->options.dataPath));
+        const std::filesystem::path data = state->options.basePath / std::filesystem::path(ClientNameOnDisk(state->options.dataPath));
         const std::vector<ListedEntry> root = internal::ListFolder(data);
-        const std::vector<ListedEntry> localeFolder = internal::ListFolder(data / WidenAnsi(locale));
+        const std::vector<ListedEntry> localeFolder = internal::ListFolder(data / ClientNameOnDisk(locale));
         core::Result<ChainPlan> plan = PlanChain(root, localeFolder, locale, PatchNames::AnyName);
         std::vector<std::filesystem::path> toOpen;
         if (plan) {
@@ -240,7 +240,7 @@ namespace wxl::host::assets {
         auto view = std::make_shared<Source>();
         if (owner->folder) {
             // A folder patch: its subfolder, which may well not exist (then the client's open fails).
-            const std::filesystem::path disk = std::filesystem::path(owner->disk) / WidenAnsi(prefix);
+            const std::filesystem::path disk = std::filesystem::path(owner->disk) / ClientNameOnDisk(prefix);
             if (Probe(disk.native()) != 2) {
                 return NotFound(requested);
             }

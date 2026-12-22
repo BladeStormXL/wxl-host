@@ -124,7 +124,7 @@ namespace wxl::host::gateway
             return s;
         };
         assets::ClientFilesOptions options;
-        options.basePath    = std::filesystem::path(take(start.basePathBytes)); // ANSI, as the client holds it
+        options.basePath    = assets::ClientPath(take(start.basePathBytes)); // UTF-8, as the client holds it
         options.dataPath    = take(start.dataPathBytes);
         options.dataPath2   = take(start.dataPath2Bytes);
         options.locale      = take(start.localeBytes);
