@@ -158,8 +158,9 @@ namespace wxl::host::assets {
 
         /// SFile::RebuildHash 0x00423D70: the client made or removed a loose file (a saved variables file at a logout
         /// or an interface reload, AddOns.txt, the interface folders) and cleared its table; ours is listed again at
-        /// its next use, so that the next lookup with flags & 3 sees the disk as it is now. Costs nothing here: the
-        /// listing is paid by that next lookup, once. A lookup already running keeps the table it took.
+        /// its next use, so that the next lookup with flags & 3 sees the disk as it is now. Nothing is listed here: the
+        /// listing is paid by that next lookup, once. The old table is freed by this call (some tens of milliseconds for
+        /// a hundred thousand names), outside the lock. A lookup already running keeps the table it took.
         void RefreshLooseFiles();
 
         ~ClientFiles();

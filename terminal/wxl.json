@@ -60,6 +60,9 @@
       },
       {
         "target": "OpenArchives"
+      },
+      {
+        "target": "SFile::RebuildHash"
       }
     ]
   },

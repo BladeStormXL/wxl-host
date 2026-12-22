@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <format>
 #include <thread>
+#include <utility>
 
 namespace wxl::host::assets {
 
@@ -124,10 +125,15 @@ namespace wxl::host::assets {
         State* state = m_state.get();
         // A new table, not yet listed, in place of the old one: a lookup that already took the old one finishes on
         // it (it holds its own reference), every later one lists the folders again, once, under the table's lock.
-        std::lock_guard lock(state->diskHashLock);
-        state->diskHash =
-            std::make_shared<internal::DiskHash>(state->options.basePath, state->options.dataPath, state->options.dataPath2);
-        state->diskHashLogged = false;
+        // The old one leaves the lock with this call and is freed after it, when no lookup holds it any more: freeing
+        // a hundred thousand names takes some tens of milliseconds, which no lookup should wait for.
+        std::shared_ptr<internal::DiskHash> old;
+        {
+            std::lock_guard lock(state->diskHashLock);
+            old = std::exchange(state->diskHash, std::make_shared<internal::DiskHash>(state->options.basePath, state->options.dataPath,
+                                                                                      state->options.dataPath2));
+            state->diskHashLogged = false;
+        }
     }
 
     core::Result<ClientFiles::State::OpenFile> ClientFiles::State::Locate(ArchiveToken archive, std::string_view name, uint32_t flags,
