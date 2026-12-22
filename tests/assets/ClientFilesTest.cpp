@@ -388,6 +388,49 @@ TEST_CASE("a folder whose name the ANSI code page turns into \"..\" is skipped, 
     CHECK_FALSE(files.Exists("WTF\\" + Encode(dots, CP_UTF8) + "\\inside.lua", 1));
 }
 
+TEST_CASE("a name the ANSI code page turns into one with a path separator is not listed, nor what it leads to") {
+    // Fullwidth full stops, reverse solidus and solidus (U+FF0E, U+FF3C, U+FF0F) are legal in a name of the disk
+    // and become "..\.." and "../.." where the code page maps them by best fit: a path of two folders up.
+    const std::wstring back = L"\uFF0E\uFF0E\uFF3C\uFF0E\uFF0E";
+    const std::wstring forward = L"\uFF0E\uFF0E\uFF0F\uFF0E\uFF0E";
+    char narrow[24] = {};
+    const std::wstring both = back + forward;
+    const int n = WideCharToMultiByte(CP_ACP, 0, both.data(), static_cast<int>(both.size()), narrow, sizeof narrow, nullptr, nullptr);
+    if (GetACP() == CP_UTF8 || std::string_view(narrow, n > 0 ? static_cast<size_t>(n) : 0) != "..\\..../..") {
+        MESSAGE("the ANSI code page of this machine (", GetACP(), ") does not turn U+FF3C and U+FF0F into separators: skipped");
+        return;
+    }
+    // The game folder sits two levels below the temporary folder, so that two folders up from "WTF" is a folder
+    // of this test, with the marker files, and not the machine's temporary folder.
+    TempGame outer;
+    const std::filesystem::path root = outer.root / "Game";
+    WriteText(outer.root / "outside.lua", "outside");
+    WriteText(root / "marker.lua", "marker");
+    WriteText(root / "WTF" / back / "inside.lua", "inside");
+    WriteText(root / "WTF" / forward / "inside.lua", "inside");
+    WriteText(root / "WTF" / (back + L"\uFF3Coutside.lua"), "a file whose own name leads out");
+    WriteText(root / "WTF" / (forward + L"\uFF0Foutside.lua"), "a file whose own name leads out");
+    WriteText(root / "WTF" / "kept.lua", "kept");
+    ClientFilesOptions options;
+    options.basePath = root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    CHECK(ReadAll(files, 0, "marker.lua", 1) == "marker");
+    CHECK(ReadAll(files, 0, "WTF\\kept.lua", 1) == "kept"); // the folder that holds such names is still listed
+    // Outside of the game folder: the marker beside it, and the game folder seen again from there.
+    for (const char* name : {"WTF\\..\\..\\outside.lua", "WTF\\../..\\outside.lua", "WTF\\../../outside.lua", "WTF\\..\\..\\Game\\marker.lua",
+                             "WTF\\../..\\Game\\marker.lua", "WTF\\..\\..\\Game\\WTF\\kept.lua", "WTF\\../..\\Game\\WTF\\kept.lua"}) {
+        CHECK_FALSE_MESSAGE(files.Exists(name, 1), std::string(name));
+        CHECK_MESSAGE(ReadAll(files, 0, name, 1) == "<missing>", std::string(name));
+    }
+    // Nor under the names of the disk.
+    CHECK_FALSE(files.Exists("WTF\\" + Encode(back, CP_UTF8) + "\\inside.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\" + Encode(forward, CP_UTF8) + "\\inside.lua", 1));
+}
+
 TEST_CASE("a name not found is diagnosed: Storm's own lookup replayed, and the other forms of the name") {
     TempGame game;
     MakeGame(game);

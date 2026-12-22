@@ -172,6 +172,13 @@ namespace wxl::host::assets::internal {
                 if (name == L"." || name == L"..") {
                     continue;
                 }
+                // A name of the disk holds no separator, the converted one can: the code page maps some characters
+                // to '\' or '/' by best fit (U+FF3C, U+FF0F, U+2216, U+2215 in 1252), so that a single name reads as
+                // a path, "..\.." for one. The client lists and opens that path. Not here: such an entry, folder or
+                // file, is left out, as the path leads out of the folder scanned or back into it.
+                if (name.find_first_of(L"\\/") != std::wstring_view::npos) {
+                    continue;
+                }
                 const std::wstring relative = prefix + listed;
                 if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                     // ScanDirectoryForManifest 0x00424280: ".svn" is skipped (EqualI), and so is the folder
