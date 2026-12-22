@@ -162,14 +162,16 @@ namespace wxl::host::assets::internal {
                 continue;
             }
             do {
-                if (std::wstring_view(found.cFileName) == L"." || std::wstring_view(found.cFileName) == L"..") {
-                    continue;
-                }
                 // The name as the client's scan gets it (FindFirstFileA, then FromNativeName 0x00433590): the key is
                 // its UTF-8, the path kept and the folder listed next are that name too. One the ANSI code page
                 // does not hold is thus keyed changed, opens nothing and lists nothing, as in the client.
                 const std::wstring listed = DiskNameAsListed(found.cFileName);
                 const std::wstring_view name = listed;
+                // ProcessDirFast 0x00454B50 skips "." and ".." on that name: also a folder whose own name the code
+                // page turns into dots, which would else be listed as the parent.
+                if (name == L"." || name == L"..") {
+                    continue;
+                }
                 const std::wstring relative = prefix + listed;
                 if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                     // ScanDirectoryForManifest 0x00424280: ".svn" is skipped (EqualI), and so is the folder

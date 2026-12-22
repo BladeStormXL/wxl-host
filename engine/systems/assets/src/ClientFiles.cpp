@@ -125,8 +125,8 @@ namespace wxl::host::assets {
         State* state = m_state.get();
         // A new table, not yet listed, in place of the old one: a lookup that already took the old one finishes on
         // it (it holds its own reference), every later one lists the folders again, once, under the table's lock.
-        // The old one leaves the lock with this call and is freed after it, when no lookup holds it any more: freeing
-        // a hundred thousand names takes some tens of milliseconds, which no lookup should wait for.
+        // The old one is freed outside the lock, by this call or by the last lookup that still holds it: some tens of
+        // milliseconds for a hundred thousand names, during which the lock is free. The caller still waits for it.
         std::shared_ptr<internal::DiskHash> old;
         {
             std::lock_guard lock(state->diskHashLock);

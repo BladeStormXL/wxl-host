@@ -360,6 +360,34 @@ TEST_CASE("a loose file whose name is outside ASCII is found by the UTF-8 name t
     CHECK(ReadAll(files, 0, utf8, 1) == "Saved = 1"); // the rest of the table is whole
 }
 
+TEST_CASE("a folder whose name the ANSI code page turns into \"..\" is skipped, not listed as the parent") {
+    // System_File::ProcessDirFast 0x00454B50 skips "." and ".." on the name FindFirstFileA gave it. Two fullwidth
+    // full stops (U+FF0E) become ".." where the code page maps them by best fit.
+    const std::wstring dots = L"\uFF0E\uFF0E";
+    char narrow[8] = {};
+    const int n = WideCharToMultiByte(CP_ACP, 0, dots.data(), static_cast<int>(dots.size()), narrow, sizeof narrow, nullptr, nullptr);
+    if (GetACP() == CP_UTF8 || std::string_view(narrow, n > 0 ? static_cast<size_t>(n) : 0) != "..") {
+        MESSAGE("the ANSI code page of this machine (", GetACP(), ") does not turn U+FF0E U+FF0E into \"..\": skipped");
+        return;
+    }
+    // The folder sits one level below the game folder: listed as "..", it leads back to the game folder only.
+    TempGame game;
+    WriteText(game.root / "marker.lua", "marker");
+    WriteText(game.root / "WTF" / dots / "inside.lua", "inside");
+    ClientFilesOptions options;
+    options.basePath = game.root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    CHECK(ReadAll(files, 0, "marker.lua", 1) == "marker");
+    CHECK_FALSE(files.Exists("WTF\\..\\marker.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\..\\WTF\\..\\marker.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\..\\inside.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\" + Encode(dots, CP_UTF8) + "\\inside.lua", 1));
+}
+
 TEST_CASE("a name not found is diagnosed: Storm's own lookup replayed, and the other forms of the name") {
     TempGame game;
     MakeGame(game);

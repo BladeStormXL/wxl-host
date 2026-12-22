@@ -488,7 +488,8 @@ TEST_CASE("files: a loose file made after the first lookup is found once the ter
     // Before the service starts there is no table: answered, nothing done.
     CHECK(refresh() == CallStatus::Ok);
 
-    const std::string    base = root.string() + "\\";
+    const std::u8string  utf8 = root.u8string(); // the client's base path is UTF-8
+    const std::string    base = std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size()) + "\\";
     const std::string    tail = base + "Data\\";
     protocol::FilesStart start{ static_cast<uint32_t>(base.size()), 5, 0, 0 };
     REQUIRE(Call(link, protocol::MessageId::FilesStart, start, tail, [](const CallReply&) {}) == CallStatus::Ok);
