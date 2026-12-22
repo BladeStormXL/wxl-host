@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <format>
 #include <thread>
+#include <utility>
 
 namespace wxl::host::assets {
 
@@ -118,6 +119,21 @@ namespace wxl::host::assets {
         state->log.Info("assets: the client's data path 2 is now '{}' (SetDataPathAlternate 0x00421B50); the loose files table is "
                         "listed again at its next use",
                         path);
+    }
+
+    void ClientFiles::RefreshLooseFiles() {
+        State* state = m_state.get();
+        // A new table, not yet listed, in place of the old one: a lookup that already took the old one finishes on
+        // it (it holds its own reference), every later one lists the folders again, once, under the table's lock.
+        // The old one is freed outside the lock, by this call or by the last lookup that still holds it: some tens of
+        // milliseconds for a hundred thousand names, during which the lock is free. The caller still waits for it.
+        std::shared_ptr<internal::DiskHash> old;
+        {
+            std::lock_guard lock(state->diskHashLock);
+            old = std::exchange(state->diskHash, std::make_shared<internal::DiskHash>(state->options.basePath, state->options.dataPath,
+                                                                                      state->options.dataPath2));
+            state->diskHashLogged = false;
+        }
     }
 
     core::Result<ClientFiles::State::OpenFile> ClientFiles::State::Locate(ArchiveToken archive, std::string_view name, uint32_t flags,

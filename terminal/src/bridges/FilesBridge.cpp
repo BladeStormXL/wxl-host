@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 using namespace wxl;
 
@@ -159,6 +160,58 @@ namespace wxl::host::terminal::files
             return found;
         }
 
+        using ListCallbackFn = int32_t(__cdecl*)(const char* name, void* param);
+        Hook<int32_t(__stdcall*)(void*, ListCallbackFn, void*)> g_list;
+
+        /// SFile::List 0x00424FA0 (SFile2-Core.cpp:1184): reads the archive's "(listfile)" and hands each name, the .md5
+        /// ones left out, to the callback until it answers 0. The client's function first checks the type at +0x00 of
+        /// the handle (0 Mopaq, 1 zip), where our handles hold their magic: it listed nothing. InitializeAddOns
+        /// 0x005F8F50 then found no addon in the archives (ListInterfaceArchive 0x00404A80, the patch archives and the
+        /// locale one, where the Blizzard_*.toc are), only the folders of Interface\AddOns on disk; without that folder
+        /// the client had no addon at all, GetAddOnInfoRequest 0x005F5440 wrote no addon block in CMSG_AUTH_SESSION and
+        /// the server refused it as malformed. The same loop here, the name list opened and read through the client's
+        /// own entry points (so through this bridge and the engine, scoped to that archive).
+        int32_t __stdcall ListDetour(void* archive, ListCallbackFn callback, void* param)
+        {
+            if (!OurArchive(archive)) return g_list(archive, callback, param);
+            if (!callback) return 0;
+            void* file = nullptr;
+            if (!reinterpret_cast<offsets::SFile::OpenExFn>(offsets::SFile::OpenEx)(archive, "(listfile)", 0, &file) || !file) return 0;
+            const uint32_t size = reinterpret_cast<offsets::SFileGetFileSizeFn>(offsets::SFileGetFileSize)(file, nullptr);
+            std::string    text(size, '\0');
+            uint32_t       read = 0;
+            const bool     ok   = size == 0 ||
+                            reinterpret_cast<offsets::SFileReadFileFn>(offsets::SFileReadFile)(file, text.data(), size, &read, nullptr, 0);
+            reinterpret_cast<offsets::SFileCloseFileFn>(offsets::SFileCloseFile)(file);
+            if (!ok) return 0;
+            text.resize(read);
+
+            char   name[512];
+            size_t length = 0;
+            // A name ends at a line break; the last one also at the end of the list. False when the callback stops.
+            const auto hand = [&]() {
+                if (length == 0) return true;
+                name[length] = '\0';
+                length       = 0;
+                const char* dot = std::strrchr(name, '.');
+                if (dot && _stricmp(dot, ".md5") == 0) return true;
+                return callback(name, param) != 0;
+            };
+            for (const char c : text)
+            {
+                if (c == '\r' || c == '\n')
+                {
+                    if (!hand()) return 1;
+                }
+                else if (length < sizeof name - 1)
+                {
+                    name[length++] = c;
+                }
+            }
+            hand();
+            return 1;
+        }
+
         int32_t __stdcall IsLocalDetour(void* handle, int32_t flags)
         {
             if (!IsOurs(handle)) return g_isLocal(handle, flags);
@@ -251,6 +304,21 @@ namespace wxl::host::terminal::files
                                            "(load stage before-archives)");
         }
 
+        Hook<void(__cdecl*)()> g_rebuildHash;
+
+        /// SFile::RebuildHash 0x00423D70: the client empties its table of loose files, built again at its next lookup
+        /// with flags & 3. It calls it after it made or removed such a file itself: InitializeGlobal 0x004067F0 (the
+        /// second data path), CGGameUI::SaveSavedVariables 0x00527130 and UnloadAddOns 0x005F5620 (a saved variables
+        /// file made or deleted, at a logout or an interface reload), SaveAddOnEnableState 0x005F76A0 (a new AddOns.txt),
+        /// DeleteInterfaceFiles 0x005F4D90. The lookups are answered by the engine from a table of its own: it is told,
+        /// in a call, so that the client's next lookup finds the table already replaced. A few times per session, on
+        /// the client's main thread; the engine lists the folders at that next lookup, not here.
+        void __cdecl RebuildHashDetour()
+        {
+            g_rebuildHash();
+            RefreshLooseFiles();
+        }
+
         template <class H, class D>
         bool AttachAt(H& hook, const char* label, uintptr_t address, D detour)
         {
@@ -282,6 +350,7 @@ namespace wxl::host::terminal::files
         ok &= AttachAt(g_exists, "SFile::FileExists", offsets::SFile::FileExists, &ExistsDetour);
         ok &= AttachAt(g_existsEx, "SFile::FileExistsEx", offsets::SFile::FileExistsEx, &ExistsExDetour);
         ok &= AttachAt(g_inArchives, "SFile::FileExistsInArchives", 0x00421FC0, &InArchivesDetour);
+        ok &= AttachAt(g_list, "SFile::List", offsets::SFile::List, &ListDetour);
         ok &= AttachAt(g_isLocal, "SFile::FileIsLocal", offsets::SFile::FileIsLocal_4217C0, &IsLocalDetour);
         ok &= AttachAt(g_localAmount, "SFile::FileGetIsLocalAmount", offsets::SFile::FileGetIsLocalAmount, &LocalAmountDetour);
         ok &= AttachAt(g_openArchive, "SFile::OpenArchive", offsets::SFile::OpenArchive, &OpenArchiveDetour);
@@ -292,9 +361,10 @@ namespace wxl::host::terminal::files
         ok &= AttachAt(g_loadFileEx, "SFileLoadFileEx", offsets::SFileLoadFileEx, &LoadFileExDetour);
         ok &= AttachAt(g_mopaqOpenArchive, "Blizzard::Mopaq::SFileOpenArchive", 0x0045C480, &MopaqOpenArchiveGuard);
         ok &= AttachAt(g_openArchives, "OpenArchives", 0x00405DD0, &OpenArchivesDetour);
+        ok &= AttachAt(g_rebuildHash, "SFile::RebuildHash", offsets::SFile::RebuildHash, &RebuildHashDetour);
         Log::Info("files: {} detours on the client's file layer{}; SFile::FileExistsInArchives 0x00421FC0 (loading screens) answered by "
                   "{} (Files.ExistsInArchives)",
-                  18, ok ? "" : " (some did not attach)",
+                  20, ok ? "" : " (some did not attach)",
                   g_existsInArchives.load() ? "the engine's chain" : "Wow.exe's own Mopaq, empty: always absent, as before");
         return ok;
     }

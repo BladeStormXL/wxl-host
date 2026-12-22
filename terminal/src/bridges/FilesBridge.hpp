@@ -4,8 +4,9 @@
 // Replaced (detours innermost on the chain, so the outer parties, wxl-core's wxl.storage providers and the profiler,
 // still run first; addresses are those of the 3.3.5 Wow.exe):
 //   archives  SFile::OpenArchive 0x00421950, SFileOpenArchive 0x00422040, SFile::OpenPathAsArchive 0x00421A10,
-//             SFile::CloseArchive 0x00421720, SFileCloseArchive 0x00421FA0;
-//   files     SFile::OpenEx 0x00424B50 (SFileOpenFile 0x00424F80, SFile::ReadFile/LoadFile and List go through it),
+//             SFile::CloseArchive 0x00421720, SFileCloseArchive 0x00421FA0, SFile::List 0x00424FA0 (it refuses a
+//             handle that is not Mopaq's or zip's before it reads the archive's name list through OpenEx);
+//   files     SFile::OpenEx 0x00424B50 (SFileOpenFile 0x00424F80, SFile::ReadFile/LoadFile go through it),
 //             SFileGetFileSize 0x004218C0, SFileReadFile 0x00422530, SFile::SetFilePointer 0x00421BB0,
 //             SFileCloseFile 0x00422910, SFile::FileExists 0x00424E50, SFile::FileExistsEx 0x00424B10,
 //             SFile::FileExistsInArchives 0x00421FC0, SFile::FileIsLocal 0x004217C0, SFile::FileGetIsLocalAmount 0x004217E0, SFileLoadFileEx 0x00421FF0

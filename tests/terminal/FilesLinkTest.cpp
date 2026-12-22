@@ -7,6 +7,7 @@
 
 #include "wxl/host/terminal/TerminalLink.hpp"
 
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -58,10 +59,10 @@ namespace
         std::vector<uint8_t>    data;
     };
 
-    Opened OpenFile(terminal::TerminalLink& link, const char* name, uint32_t flags, uint32_t prefetch)
+    Opened OpenFile(terminal::TerminalLink& link, const char* name, uint32_t flags, uint32_t prefetch, uint32_t archive = 0)
     {
         Opened                 out;
-        protocol::FileOpen     open{ 0, flags, static_cast<uint32_t>(std::strlen(name)), prefetch };
+        protocol::FileOpen     open{ archive, flags, static_cast<uint32_t>(std::strlen(name)), prefetch };
         CHECK(Call(link, protocol::MessageId::FileOpen, open, name, [&](const CallReply& r) {
                   std::memcpy(&out.header, r.inlineData, sizeof(out.header));
                   const uint8_t* data = r.data ? r.data : r.inlineData + sizeof(out.header);
@@ -108,8 +109,18 @@ TEST_CASE("files: the chain asked through the link, tables and large files read 
     CHECK(OpenArchive(link, "Data\\lichking.MPQ", 48) != 0);
     CHECK(OpenArchive(link, "Data\\common.MPQ", 47) != 0);
     CHECK(OpenArchive(link, "Data\\common-2.MPQ", 46) != 0);
-    CHECK(OpenArchive(link, "Data\\frFR\\locale-frFR.MPQ", 45) != 0);
+    const uint32_t locale = OpenArchive(link, "Data\\frFR\\locale-frFR.MPQ", 45);
+    CHECK(locale != 0);
     CHECK(OpenArchive(link, "Data\\patch-9.MPQ", 66) == 0); // not there: refused, as the client's open fails
+
+    // An archive's own name list, opened on that archive only: what SFile::List reads (the terminal's ListDetour), so
+    // that InitializeAddOns finds the Blizzard addons of the locale archive without an Interface\AddOns folder on disk.
+    Opened names = OpenFile(link, "(listfile)", 0, 16u << 20, locale);
+    REQUIRE(names.header.error == 0);
+    CHECK(names.data.size() == names.header.size);
+    std::string listed(names.data.begin(), names.data.end());
+    for (char& c : listed) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    CHECK(listed.find("interface\\addons\\blizzard_achievementui\\blizzard_achievementui.toc") != std::string::npos);
 
     // A small table whole with the open; Map.dbc starts with its signature.
     Opened map = OpenFile(link, "DBFilesClient\\Map.dbc", 0, 16u << 20);
@@ -436,6 +447,76 @@ TEST_CASE("files: names not found, posted by the terminal, are kept by the engin
     CHECK(!row("a-form", "1").empty());
     CHECK(!row("b-exists", "1").empty());
     CHECK(!row("c-absent", "1").empty());
+}
+
+TEST_CASE("files: a loose file made after the first lookup is found once the terminal says the client cleared its table")
+{
+    // A game folder of its own (no game data needed): the terminal's calls as the bridge makes them, FilesRefresh
+    // being what its detour of SFile::RebuildHash 0x00423D70 sends.
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / ("wxl-host-files-link-refresh-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root / "Data");
+    std::filesystem::create_directories(root / "WTF" / "Account" / "ME");
+    const std::filesystem::path saved = root / "WTF" / "Account" / "ME" / "SavedVariables.lua";
+    const char*                 name  = "WTF\\Account\\ME\\SavedVariables.lua";
+
+    terminal::TerminalLink link;
+    link.OnFatal([](const char* reason) { FAIL(reason); });
+    terminal::StartOptions options;
+    wchar_t                temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    options.enginePath = g_engine;
+    options.logPath    = std::wstring(temp) + L"wxl-host-files-link-refresh-engine.log";
+    std::string error;
+    REQUIRE_MESSAGE(link.Start(options, error), error);
+
+    const auto refresh = [&] {
+        protocol::FilesRefresh ask{ 0, 0 };
+        return Call(link, protocol::MessageId::FilesRefresh, ask, {}, [](const CallReply&) {});
+    };
+    const auto exists = [&] {
+        protocol::FileExists      ask{ 1, static_cast<uint32_t>(std::strlen(name)) };
+        protocol::FileExistsReply found{};
+        CHECK(Call(link, protocol::MessageId::FileExists, ask, name, [&](const CallReply& r) {
+                  std::memcpy(&found, r.inlineData, sizeof(found));
+              }) == CallStatus::Ok);
+        return found;
+    };
+
+    // Before the service starts there is no table: answered, nothing done.
+    CHECK(refresh() == CallStatus::Ok);
+
+    const std::u8string  utf8 = root.u8string(); // the client's base path is UTF-8
+    const std::string    base = std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size()) + "\\";
+    const std::string    tail = base + "Data\\";
+    protocol::FilesStart start{ static_cast<uint32_t>(base.size()), 5, 0, 0 };
+    REQUIRE(Call(link, protocol::MessageId::FilesStart, start, tail, [](const CallReply&) {}) == CallStatus::Ok);
+
+    CHECK(exists().found == 0); // the first lookup lists the folders
+    std::ofstream(saved, std::ios::binary) << "Saved = 1\r\n";
+    CHECK(exists().found == 0); // the table of before, as the client's own until RebuildHash
+
+    CHECK(refresh() == CallStatus::Ok);
+    const protocol::FileExistsReply found = exists();
+    CHECK(found.found == 1);
+    CHECK(found.size == 11);
+    Opened opened = OpenFile(link, name, 1, 16u << 20);
+    CHECK(opened.header.error == 0);
+    CHECK(std::string(opened.data.begin(), opened.data.end()) == "Saved = 1\r\n");
+    if (opened.header.file != 0)
+    {
+        protocol::FileClose close{ opened.header.file, 0 };
+        CHECK(Call(link, protocol::MessageId::FileClose, close, {}, [](const CallReply&) {}) == CallStatus::Ok);
+    }
+
+    std::filesystem::remove(saved);
+    CHECK(refresh() == CallStatus::Ok);
+    CHECK(exists().found == 0);
+
+    link.Stop();
+    std::filesystem::remove_all(root, ec);
 }
 
 int main(int argc, char** argv)

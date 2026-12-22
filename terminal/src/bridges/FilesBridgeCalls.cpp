@@ -298,6 +298,14 @@ namespace wxl::host::terminal::files::detail
         return answer;
     }
 
+    /// The engine's table of loose files is listed again at its next use. Nothing is started for it: an engine whose
+    /// file service has not started has no table yet, and answers without doing anything.
+    void RefreshLooseFiles()
+    {
+        protocol::FilesRefresh ask{ 0, 0 };
+        Call(MessageId::FilesRefresh, ask, {}, [](const CallReply&) {});
+    }
+
     int32_t OpenArchiveThroughEngine(uint32_t parent, const char* path, int32_t priority, uint32_t flags, void** result)
     {
         EnsureStarted();

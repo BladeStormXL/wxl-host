@@ -9,6 +9,8 @@
 
 #include <doctest/doctest.h>
 
+#include <windows.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -214,6 +216,221 @@ TEST_CASE("the client's archives open in the engine, and a file resolves as Find
     CHECK(missing.error().code == error::kFileNotFound);
 }
 
+TEST_CASE("a loose file made or removed after the first lookup is seen once the table is asked again") {
+    TempGame game;
+    WriteText(game.root / "WTF" / "Account" / "ME" / "AddOns.txt", "MyAddOn: enabled");
+    ClientFilesOptions options;
+    options.basePath = game.root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    const char* saved = "WTF\\Account\\ME\\SavedVariables\\MyAddOn.lua";
+    const std::filesystem::path savedOnDisk = game.root / "WTF" / "Account" / "ME" / "SavedVariables" / "MyAddOn.lua";
+
+    // The first lookup lists the folders: the file is not there yet.
+    CHECK(ReadAll(files, 0, "WTF\\Account\\ME\\AddOns.txt", 1) == "MyAddOn: enabled");
+    CHECK_FALSE(files.Exists(saved, 1));
+
+    // The client writes it (CGGameUI::SaveSavedVariables 0x00527130, UnloadAddOns 0x005F5620). The table is the one
+    // listed before, as the client's own until SFile::RebuildHash 0x00423D70: the file is not found.
+    WriteText(savedOnDisk, "MyAddOnDB = 1");
+    CHECK_FALSE(files.Exists(saved, 1));
+    CHECK(ReadAll(files, 0, saved, 1) == "<missing>");
+
+    // RebuildHash: the next lookup lists again, and reads what the disk holds.
+    files.RefreshLooseFiles();
+    CHECK(files.Exists(saved, 1));
+    CHECK(ReadAll(files, 0, saved, 1) == "MyAddOnDB = 1");
+    CHECK(ReadAll(files, 0, "WTF\\Account\\ME\\AddOns.txt", 1) == "MyAddOn: enabled");
+
+    // Written again under the same name (no RebuildHash in the client then): the size is the disk's at each open.
+    WriteText(savedOnDisk, "MyAddOnDB = 12345");
+    CHECK(ReadAll(files, 0, saved, 1) == "MyAddOnDB = 12345");
+
+    // A file held open across the refresh still reads: it keeps what it was opened with.
+    auto held = files.Open(0, saved, 1);
+    REQUIRE(held);
+    files.RefreshLooseFiles();
+    char first[9] = {};
+    auto read = files.Read(held.value().token, 0, std::as_writable_bytes(std::span(first, 9)));
+    REQUIRE(read);
+    CHECK(std::string(first, read.value()) == "MyAddOnDB");
+    CHECK(files.Close(held.value().token));
+
+    // Removed (UnloadAddOns deletes the file of an addon that saves nothing), then RebuildHash: not found any more.
+    CHECK(files.Exists(saved, 1));
+    std::filesystem::remove(savedOnDisk);
+    files.RefreshLooseFiles();
+    CHECK_FALSE(files.Exists(saved, 1));
+    CHECK(ReadAll(files, 0, saved, 1) == "<missing>");
+    CHECK(ReadAll(files, 0, "WTF\\Account\\ME\\AddOns.txt", 1) == "MyAddOn: enabled");
+}
+
+namespace {
+
+    std::string Encode(std::wstring_view text, unsigned codePage) {
+        std::string out(text.size() * 4, '\0');
+        const int n = WideCharToMultiByte(codePage, 0, text.data(), static_cast<int>(text.size()), out.data(),
+                                          static_cast<int>(out.size()), nullptr, nullptr);
+        out.resize(n > 0 ? static_cast<size_t>(n) : 0);
+        return out;
+    }
+
+    /// Whether the ANSI code page of this machine holds @p text: there and back unchanged, no best fit.
+    bool AnsiHolds(std::wstring_view text) {
+        if (GetACP() == CP_UTF8) {
+            return true;
+        }
+        char narrow[64];
+        BOOL lost = FALSE;
+        const int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, text.data(), static_cast<int>(text.size()), narrow,
+                                          sizeof narrow, nullptr, &lost);
+        if (n <= 0 || lost) {
+            return false;
+        }
+        wchar_t back[64];
+        const int m = MultiByteToWideChar(CP_ACP, 0, narrow, n, back, 64);
+        return m > 0 && std::wstring_view(back, static_cast<size_t>(m)) == text;
+    }
+
+} // namespace
+
+TEST_CASE("a loose file whose name is outside ASCII is found by the UTF-8 name the client gives, and by no other") {
+    // The client's names are UTF-8 (System_File::FromNativeName 0x00433590 on what its scan finds), its file calls
+    // turn them into the ANSI code page (ToNative 0x00433650). What that code page holds depends on the machine.
+    const std::wstring folder = L"D\u00E9mo";      // e acute
+    const std::wstring file = L"\u00C9cran.lua";   // E acute
+    if (!AnsiHolds(folder + file)) {
+        MESSAGE("the ANSI code page of this machine (", GetACP(), ") does not hold U+00E9 and U+00C9: skipped");
+        return;
+    }
+    TempGame game;
+    WriteText(game.root / "WTF" / "Account" / "ME" / folder / file, "Saved = 1");
+    ClientFilesOptions options;
+    options.basePath = game.root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    const std::string utf8 = "WTF\\Account\\ME\\D\xC3\xA9mo\\\xC3\x89" "cran.lua";
+    CHECK(files.Exists(utf8, 1));
+    CHECK(ReadAll(files, 0, utf8, 1) == "Saved = 1");
+    CHECK(ReadAll(files, 0, utf8, lookup::kOldFindFile) == "Saved = 1"); // base path + name, probed on disk
+    // The base path the client sends is UTF-8 too (GetModuleFileNameUTF8).
+    CHECK(ClientPath("C:\\Game\\D\xC3\xA9mo\\").native() == L"C:\\Game\\D\u00E9mo\\");
+
+    // Names compare as _stricmp compares their bytes (FileHashCompare 0x00430580): the ASCII letters without case,
+    // the others as they are. "e acute" for "E acute" is another name.
+    CHECK(ReadAll(files, 0, "wtf\\account\\me\\D\xC3\xA9MO\\\xC3\x89" "CRAN.LUA", 1) == "Saved = 1");
+    CHECK_FALSE(files.Exists("WTF\\Account\\ME\\D\xC3\xA9mo\\\xC3\xA9" "cran.lua", 1));
+
+    // The same name written in the ANSI code page is not the client's name for that file.
+    if (GetACP() != CP_UTF8) {
+        const std::string ansi = "WTF\\Account\\ME\\" + Encode(folder, CP_ACP) + "\\" + Encode(file, CP_ACP);
+        CHECK_FALSE(files.Exists(ansi, 1));
+        CHECK(ReadAll(files, 0, ansi, 1) == "<missing>");
+        CHECK(ReadAll(files, 0, ansi, lookup::kOldFindFile) == "<missing>");
+    }
+
+    // A name the ANSI code page cannot hold: the client's scan (FindFirstFileA) gets it changed and its file calls
+    // cannot reach the file, so the client does not find it under its real name; neither does the engine.
+    const wchar_t* outside = nullptr;
+    for (const wchar_t* candidate : {L"\u4E2D", L"\u0416", L"\u03A9"}) {
+        if (!AnsiHolds(candidate)) {
+            outside = candidate;
+            break;
+        }
+    }
+    if (outside == nullptr) {
+        MESSAGE("the ANSI code page of this machine (", GetACP(), ") holds every candidate: the unreachable name is not checked");
+        return;
+    }
+    WriteText(game.root / "WTF" / (std::wstring(outside) + L".lua"), "unreachable");
+    WriteText(game.root / "WTF" / (std::wstring(outside) + L"-folder") / "inside.lua", "unreachable");
+    files.RefreshLooseFiles();
+    const std::string real = "WTF\\" + Encode(outside, CP_UTF8) + ".lua";
+    const std::string inside = "WTF\\" + Encode(outside, CP_UTF8) + "-folder\\inside.lua";
+    CHECK(ReadAll(files, 0, real, 1) == "<missing>");
+    CHECK(ReadAll(files, 0, real, lookup::kOldFindFile) == "<missing>");
+    CHECK_FALSE(files.Exists(inside, 1));
+    CHECK(ReadAll(files, 0, inside, lookup::kOldFindFile) == "<missing>");
+    CHECK(ReadAll(files, 0, utf8, 1) == "Saved = 1"); // the rest of the table is whole
+}
+
+TEST_CASE("a folder whose name the ANSI code page turns into \"..\" is skipped, not listed as the parent") {
+    // System_File::ProcessDirFast 0x00454B50 skips "." and ".." on the name FindFirstFileA gave it. Two fullwidth
+    // full stops (U+FF0E) become ".." where the code page maps them by best fit.
+    const std::wstring dots = L"\uFF0E\uFF0E";
+    char narrow[8] = {};
+    const int n = WideCharToMultiByte(CP_ACP, 0, dots.data(), static_cast<int>(dots.size()), narrow, sizeof narrow, nullptr, nullptr);
+    if (GetACP() == CP_UTF8 || std::string_view(narrow, n > 0 ? static_cast<size_t>(n) : 0) != "..") {
+        MESSAGE("the ANSI code page of this machine (", GetACP(), ") does not turn U+FF0E U+FF0E into \"..\": skipped");
+        return;
+    }
+    // The folder sits one level below the game folder: listed as "..", it leads back to the game folder only.
+    TempGame game;
+    WriteText(game.root / "marker.lua", "marker");
+    WriteText(game.root / "WTF" / dots / "inside.lua", "inside");
+    ClientFilesOptions options;
+    options.basePath = game.root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    CHECK(ReadAll(files, 0, "marker.lua", 1) == "marker");
+    CHECK_FALSE(files.Exists("WTF\\..\\marker.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\..\\WTF\\..\\marker.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\..\\inside.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\" + Encode(dots, CP_UTF8) + "\\inside.lua", 1));
+}
+
+TEST_CASE("a name the ANSI code page turns into one with a path separator is not listed, nor what it leads to") {
+    // Fullwidth full stops, reverse solidus and solidus (U+FF0E, U+FF3C, U+FF0F) are legal in a name of the disk
+    // and become "..\.." and "../.." where the code page maps them by best fit: a path of two folders up.
+    const std::wstring back = L"\uFF0E\uFF0E\uFF3C\uFF0E\uFF0E";
+    const std::wstring forward = L"\uFF0E\uFF0E\uFF0F\uFF0E\uFF0E";
+    char narrow[24] = {};
+    const std::wstring both = back + forward;
+    const int n = WideCharToMultiByte(CP_ACP, 0, both.data(), static_cast<int>(both.size()), narrow, sizeof narrow, nullptr, nullptr);
+    if (GetACP() == CP_UTF8 || std::string_view(narrow, n > 0 ? static_cast<size_t>(n) : 0) != "..\\..../..") {
+        MESSAGE("the ANSI code page of this machine (", GetACP(), ") does not turn U+FF3C and U+FF0F into separators: skipped");
+        return;
+    }
+    // The game folder sits two levels below the temporary folder, so that two folders up from "WTF" is a folder
+    // of this test, with the marker files, and not the machine's temporary folder.
+    TempGame outer;
+    const std::filesystem::path root = outer.root / "Game";
+    WriteText(outer.root / "outside.lua", "outside");
+    WriteText(root / "marker.lua", "marker");
+    WriteText(root / "WTF" / back / "inside.lua", "inside");
+    WriteText(root / "WTF" / forward / "inside.lua", "inside");
+    WriteText(root / "WTF" / (back + L"\uFF3Coutside.lua"), "a file whose own name leads out");
+    WriteText(root / "WTF" / (forward + L"\uFF0Foutside.lua"), "a file whose own name leads out");
+    WriteText(root / "WTF" / "kept.lua", "kept");
+    ClientFilesOptions options;
+    options.basePath = root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    CHECK(ReadAll(files, 0, "marker.lua", 1) == "marker");
+    CHECK(ReadAll(files, 0, "WTF\\kept.lua", 1) == "kept"); // the folder that holds such names is still listed
+    // Outside of the game folder: the marker beside it, and the game folder seen again from there.
+    for (const char* name : {"WTF\\..\\..\\outside.lua", "WTF\\../..\\outside.lua", "WTF\\../../outside.lua", "WTF\\..\\..\\Game\\marker.lua",
+                             "WTF\\../..\\Game\\marker.lua", "WTF\\..\\..\\Game\\WTF\\kept.lua", "WTF\\../..\\Game\\WTF\\kept.lua"}) {
+        CHECK_FALSE_MESSAGE(files.Exists(name, 1), std::string(name));
+        CHECK_MESSAGE(ReadAll(files, 0, name, 1) == "<missing>", std::string(name));
+    }
+    // Nor under the names of the disk.
+    CHECK_FALSE(files.Exists("WTF\\" + Encode(back, CP_UTF8) + "\\inside.lua", 1));
+    CHECK_FALSE(files.Exists("WTF\\" + Encode(forward, CP_UTF8) + "\\inside.lua", 1));
+}
+
 TEST_CASE("a name not found is diagnosed: Storm's own lookup replayed, and the other forms of the name") {
     TempGame game;
     MakeGame(game);
@@ -271,6 +488,28 @@ TEST_CASE("a name not found is diagnosed: Storm's own lookup replayed, and the o
     CHECK_FALSE(absent.stormFound);
     CHECK_FALSE(absent.foundNow);
     CHECK(absent.variant.empty());
+}
+
+TEST_CASE("the diagnosis names a file of the game folder in UTF-8, the folder's own name included") {
+    // The answer goes beside the client's names, which are UTF-8. The game folder is a path of the disk: its
+    // name is given as it is there, whatever the ANSI code page of this machine holds.
+    TempGame outer;
+    const std::filesystem::path root = outer.root / L"Jeu d'\u00E9t\u00E9"; // e acute, twice
+    WriteText(root / "Loose" / "Only.txt", "loose");
+    ClientFilesOptions options;
+    options.basePath = root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    const MissingDiagnosis d = files.Diagnose("Loose/Only.txt", 0);
+    CHECK_FALSE(d.stormFound);
+    CHECK(d.variantKind == "form");
+    CHECK(d.variant == "disk: " + Encode(root.native(), CP_UTF8) + "\\Loose\\Only.txt");
+    CHECK(d.variant.ends_with("\\Jeu d'\xC3\xA9t\xC3\xA9\\Loose\\Only.txt"));
+    CHECK(PathText(root) == Encode(root.native(), CP_UTF8));
+    CHECK(PathText({}).empty());
 }
 
 namespace {

@@ -49,9 +49,19 @@ namespace wxl::host::assets {
         inline constexpr uint32_t kChainOnly = 0x40000000u;
     }
 
+    /// A path as the client holds it, as the path of the disk its file layer reaches with it. The client's paths
+    /// are UTF-8 (its base path comes from GetModuleFileNameUTF8 through OsGetExePath 0x0086BEA0) and its file
+    /// layer turns them into the ANSI code page before each call to Windows (ToNative 0x00433650).
+    [[nodiscard]] std::filesystem::path ClientPath(std::string_view path);
+
+    /// A path of the disk as UTF-8 text, for a log line or an answer: the client's names beside it are UTF-8, and
+    /// path::string() gives the ANSI code page instead (and, in some standard libraries, throws for a path that
+    /// code page does not hold).
+    [[nodiscard]] std::string PathText(const std::filesystem::path& path);
+
     struct ClientFilesOptions {
         /// The client's base path (SFile::m_basePath 0x00B32360), the folder relative names start from, and
-        /// its current directory when it is empty.
+        /// its current directory when it is empty. From the client's bytes: ClientPath.
         std::filesystem::path basePath;
         /// s_dataPath 0x00B32258 ("Data\") and s_dataPath2 0x00B32150 (usually empty).
         std::string dataPath = "Data\\";
@@ -155,6 +165,13 @@ namespace wxl::host::assets {
         /// ("Data\frFR\", set in InitializeGlobal at 0x00406983, after the startup stage) changed; the loose files
         /// table is listed again at its next use, with it.
         void SetDataPath2(std::string_view dataPath2);
+
+        /// SFile::RebuildHash 0x00423D70: the client made or removed a loose file (a saved variables file at a logout
+        /// or an interface reload, AddOns.txt, the interface folders) and cleared its table; ours is listed again at
+        /// its next use, so that the next lookup with flags & 3 sees the disk as it is now. Nothing is listed here: the
+        /// listing is paid by that next lookup, once. The old table is freed by this call (some tens of milliseconds for
+        /// a hundred thousand names), outside the lock. A lookup already running keeps the table it took.
+        void RefreshLooseFiles();
 
         ~ClientFiles();
         ClientFiles(const ClientFiles&) = delete;
