@@ -13,8 +13,8 @@ namespace wxl::host::protocol
     inline constexpr uint32_t kVersionMajor = 0;
     inline constexpr uint32_t kVersionMinor = 8;
     /// 64-bit FNV-1a fingerprint of the canonical schema, compared by the handshake.
-    inline constexpr uint64_t kSchemaHash = 0x65E98765A842D6F9ULL;
-    inline constexpr uint32_t kMessageCount = 28;
+    inline constexpr uint64_t kSchemaHash = 0x49B4A7C060924B34ULL;
+    inline constexpr uint32_t kMessageCount = 29;
 
     enum class Sender : uint8_t
     {
@@ -44,6 +44,7 @@ namespace wxl::host::protocol
         FileExistsReply = 211,
         FilesReport = 212,
         FileMissing = 213,
+        FilesRefresh = 214,
         BenchEcho = 100,
         BenchEchoReply = 101,
         BenchData = 102,
@@ -385,6 +386,20 @@ namespace wxl::host::protocol
     static_assert(offsetof(FileMissing, caller2) == 16);
     static_assert(offsetof(FileMissing, nameBytes) == 20);
 
+    /// The client cleared its table of loose files (SFile::RebuildHash 0x00423D70) after it made or removed one on disk: the engine lists its own again at its next use. A call, so that the client's next lookup comes after it; the reply is empty.
+    struct FilesRefresh
+    {
+        static constexpr MessageId kId     = MessageId::FilesRefresh;
+        static constexpr Sender    kSender = Sender::Terminal;
+
+        uint32_t pad0;
+        uint32_t pad1;
+    };
+    static_assert(sizeof(FilesRefresh) == 8);
+    static_assert(alignof(FilesRefresh) == 4);
+    static_assert(offsetof(FilesRefresh, pad0) == 0);
+    static_assert(offsetof(FilesRefresh, pad1) == 4);
+
     /// Answered at once by BenchEchoReply with the same fields.
     struct BenchEcho
     {
@@ -538,6 +553,7 @@ namespace wxl::host::protocol
     X(FileExistsReply, 211, Engine) \
     X(FilesReport, 212, Terminal) \
     X(FileMissing, 213, Terminal) \
+    X(FilesRefresh, 214, Terminal) \
     X(BenchEcho, 100, Terminal) \
     X(BenchEchoReply, 101, Engine) \
     X(BenchData, 102, Terminal) \

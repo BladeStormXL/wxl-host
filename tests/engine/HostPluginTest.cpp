@@ -123,7 +123,7 @@ namespace
     /// What the client's bridge sends when it starts the file service, mounts the patch folder and reports the chain.
     void MakeChainReady(TerminalLink& link, const GameFolder& game)
     {
-        const std::string base = game.root.string() + "\\";
+        const std::string base = PathToUtf8(game.root) + "\\"; // the client's base path is UTF-8
         const std::string tail = base + "Data\\";
         protocol::FilesStart      start{ static_cast<uint32_t>(base.size()), 5, 0, 0 };
         protocol::FilesStartReply started{};

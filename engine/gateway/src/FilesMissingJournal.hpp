@@ -102,7 +102,7 @@ namespace wxl::host::gateway
                                       "not {}, other spelling {}, companion of a file that exists {}, same file name elsewhere {}, "
                                       "existence probes {}, absent {}; journal {}",
                                       pending.size(), Distinct(), calls, byClass[0], byClass[1], byClass[2], byClass[3], byClass[4],
-                                      byClass[5], m_path.string());
+                                      byClass[5], assets::PathText(m_path));
         }
 
     private:

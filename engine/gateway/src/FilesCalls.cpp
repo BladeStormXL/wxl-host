@@ -230,6 +230,17 @@ namespace wxl::host::gateway
             m_link.Complete(request, 0);
         });
 
+        // SFile::RebuildHash 0x00423D70 in the client: its loose files changed. Before the start there is no table yet.
+        m_link.OnCall(MessageId::FilesRefresh, [this](const transport::SlotRequest& request) {
+            if (assets::ClientFiles* files = m_ready.load(std::memory_order_acquire))
+            {
+                files->RefreshLooseFiles();
+                foundation::Log::Info("assets: the client cleared its table of loose files (SFile::RebuildHash 0x00423D70); ours is "
+                                      "listed again at its next use");
+            }
+            m_link.Complete(request, 0);
+        });
+
         m_link.OnCall(MessageId::FileOpen, [this](const transport::SlotRequest& request) {
             Measure                 m = Begin(request, Kind::FileOpen, Class::Open);
             protocol::FileOpenReply reply{};

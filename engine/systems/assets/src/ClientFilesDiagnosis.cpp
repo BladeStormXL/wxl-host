@@ -20,7 +20,7 @@ namespace wxl::host::assets {
     using internal::client::OpenFile;
     using internal::client::Source;
     using internal::client::Probe;
-    using internal::client::WidenAnsi;
+    using internal::ClientNameOnDisk;
 
     namespace {
 
@@ -131,7 +131,7 @@ namespace wxl::host::assets {
         std::replace(backslashed.begin(), backslashed.end(), '/', '\\');
         for (const auto& [source, requested] : sources) {
             if (source->folder) {
-                if (Probe(source->disk + L"\\" + WidenAnsi(backslashed)) == 1) {
+                if (Probe(source->disk + L"\\" + ClientNameOnDisk(backslashed)) == 1) {
                     out.stormFound = true;
                     out.stormSource = requested;
                     break;
@@ -214,13 +214,16 @@ namespace wxl::host::assets {
                 return out;
             }
         }
-        const std::string base = state->options.basePath.string() + (state->options.basePath.string().ends_with('\\') ? "" : "\\");
+        // The answer is UTF-8, as the name it is made with.
+        const std::wstring& root = state->options.basePath.native();
+        const std::wstring wideBase = root + (root.ends_with(L'\\') ? L"" : L"\\");
+        const std::string base = internal::ToUtf8(wideBase);
         for (const std::string& folder : {std::string(), state->options.dataPath, state->options.dataPath2}) {
-            if (folder.empty() && !base.empty() && Probe(WidenAnsi(base + backslashed)) == 1) {
+            if (folder.empty() && !base.empty() && Probe(wideBase + ClientNameOnDisk(backslashed)) == 1) {
                 set("disk", base + backslashed, "form");
                 return out;
             }
-            if (!folder.empty() && Probe(WidenAnsi(base + folder + backslashed)) == 1) {
+            if (!folder.empty() && Probe(wideBase + ClientNameOnDisk(folder + backslashed)) == 1) {
                 set("disk", base + folder + backslashed, "form");
                 return out;
             }

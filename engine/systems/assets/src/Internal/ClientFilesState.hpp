@@ -86,9 +86,6 @@ namespace wxl::host::assets::internal::client {
         std::wstring disk;    ///< for Disk
     };
 
-    /// @p text in the client's ANSI code page, as UTF-16.
-    [[nodiscard]] std::wstring WidenAnsi(std::string_view text);
-
     /// @p path made absolute and lower case: the key of an archive opened ahead of the requests.
     [[nodiscard]] std::wstring DiskKey(const std::filesystem::path& path);
 
@@ -136,7 +133,7 @@ namespace wxl::host::assets {
         bool prefetchDone = false;
         core::HashMap<std::wstring, std::shared_ptr<Source>> prefetched;
 
-        std::mutex diskHashLock;                      ///< guards the pointer, swapped by SetDataPath2
+        std::mutex diskHashLock;                      ///< guards the pointer, swapped by SetDataPath2 and RefreshLooseFiles
         std::shared_ptr<internal::DiskHash> diskHash;
         std::atomic<bool> diskHashLogged{false};
 

@@ -212,6 +212,14 @@ return {
                 { "u32", "nameBytes" },
             },
         },
+        {
+            id = 214, name = "FilesRefresh", from = "terminal",
+            doc = "The client cleared its table of loose files (SFile::RebuildHash 0x00423D70) after it made or removed one on disk: the engine lists its own again at its next use. A call, so that the client's next lookup comes after it; the reply is empty.",
+            fields = {
+                { "u32", "pad0" },
+                { "u32", "pad1" },
+            },
+        },
 
         -- Bench (LinkBench, outside the game).
         {

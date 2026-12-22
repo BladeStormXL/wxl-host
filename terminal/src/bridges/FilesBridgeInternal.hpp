@@ -128,6 +128,7 @@ namespace wxl::host::terminal::files::detail
     void FreeFile(BridgeFile* file);
     BridgeFile* OpenThroughEngine(uint32_t archive, const char* name, uint32_t flags, uint32_t& origin, uint32_t entry);
     protocol::FileExistsReply Exists(const char* name, uint32_t flags, uint32_t entry);
+    void RefreshLooseFiles();
     int32_t OpenArchiveThroughEngine(uint32_t parent, const char* path, int32_t priority, uint32_t flags, void** result);
 
     /// A call with a fixed request and a variable tail; a failed transport stops the game.
