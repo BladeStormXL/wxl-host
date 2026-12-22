@@ -10,8 +10,15 @@
 // A file is keyed by its path relative to the folder scanned; ".MPQ" and ".bz" files are keyed without their
 // extension and typed as an archive and a compressed file, which the client's OpenEx then refuses
 // (SFile2-Core.cpp OpenEx: those types open nothing). The first key wins: the base path's files before the
-// data path's. Keys compare without case (FileHashCompare 0x00430580, _stricmp), '/' is not folded. Built
-// once, at the first lookup, never refreshed: the client does the same (s_fileHashBuilt).
+// data path's. Keys compare without case (FileHashCompare 0x00430580, _stricmp), '/' is not folded.
+//
+// A table is built once, at its first lookup (s_fileHashBuilt), and is not kept up to date with the disk. The
+// client throws its own away with SFile::RebuildHash 0x00423D70 whenever it has made or removed a loose file
+// itself: after SetDataPathAlternate in InitializeGlobal 0x004067F0, in CGGameUI::SaveSavedVariables 0x00527130
+// and UnloadAddOns 0x005F5620 (a saved variables file made or deleted), SaveAddOnEnableState 0x005F76A0 (a new
+// AddOns.txt) and DeleteInterfaceFiles 0x005F4D90; its next lookup builds it again. Here the same: the owner
+// replaces the table by a new one (ClientFiles::SetDataPath2, ClientFiles::RefreshLooseFiles), listed at its
+// first lookup.
 
 #pragma once
 

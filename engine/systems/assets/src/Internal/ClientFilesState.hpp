@@ -136,7 +136,7 @@ namespace wxl::host::assets {
         bool prefetchDone = false;
         core::HashMap<std::wstring, std::shared_ptr<Source>> prefetched;
 
-        std::mutex diskHashLock;                      ///< guards the pointer, swapped by SetDataPath2
+        std::mutex diskHashLock;                      ///< guards the pointer, swapped by SetDataPath2 and RefreshLooseFiles
         std::shared_ptr<internal::DiskHash> diskHash;
         std::atomic<bool> diskHashLogged{false};
 

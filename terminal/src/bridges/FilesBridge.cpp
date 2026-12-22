@@ -304,6 +304,21 @@ namespace wxl::host::terminal::files
                                            "(load stage before-archives)");
         }
 
+        Hook<void(__cdecl*)()> g_rebuildHash;
+
+        /// SFile::RebuildHash 0x00423D70: the client empties its table of loose files, built again at its next lookup
+        /// with flags & 3. It calls it after it made or removed such a file itself: InitializeGlobal 0x004067F0 (the
+        /// second data path), CGGameUI::SaveSavedVariables 0x00527130 and UnloadAddOns 0x005F5620 (a saved variables
+        /// file made or deleted, at a logout or an interface reload), SaveAddOnEnableState 0x005F76A0 (a new AddOns.txt),
+        /// DeleteInterfaceFiles 0x005F4D90. The lookups are answered by the engine from a table of its own: it is told,
+        /// in a call, so that the client's next lookup finds the table already replaced. A few times per session, on
+        /// the client's main thread; the engine lists the folders at that next lookup, not here.
+        void __cdecl RebuildHashDetour()
+        {
+            g_rebuildHash();
+            RefreshLooseFiles();
+        }
+
         template <class H, class D>
         bool AttachAt(H& hook, const char* label, uintptr_t address, D detour)
         {
@@ -346,9 +361,10 @@ namespace wxl::host::terminal::files
         ok &= AttachAt(g_loadFileEx, "SFileLoadFileEx", offsets::SFileLoadFileEx, &LoadFileExDetour);
         ok &= AttachAt(g_mopaqOpenArchive, "Blizzard::Mopaq::SFileOpenArchive", 0x0045C480, &MopaqOpenArchiveGuard);
         ok &= AttachAt(g_openArchives, "OpenArchives", 0x00405DD0, &OpenArchivesDetour);
+        ok &= AttachAt(g_rebuildHash, "SFile::RebuildHash", offsets::SFile::RebuildHash, &RebuildHashDetour);
         Log::Info("files: {} detours on the client's file layer{}; SFile::FileExistsInArchives 0x00421FC0 (loading screens) answered by "
                   "{} (Files.ExistsInArchives)",
-                  19, ok ? "" : " (some did not attach)",
+                  20, ok ? "" : " (some did not attach)",
                   g_existsInArchives.load() ? "the engine's chain" : "Wow.exe's own Mopaq, empty: always absent, as before");
         return ok;
     }

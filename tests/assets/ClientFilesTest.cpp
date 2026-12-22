@@ -214,6 +214,58 @@ TEST_CASE("the client's archives open in the engine, and a file resolves as Find
     CHECK(missing.error().code == error::kFileNotFound);
 }
 
+TEST_CASE("a loose file made or removed after the first lookup is seen once the table is asked again") {
+    TempGame game;
+    WriteText(game.root / "WTF" / "Account" / "ME" / "AddOns.txt", "MyAddOn: enabled");
+    ClientFilesOptions options;
+    options.basePath = game.root;
+    options.dataPath = "Data\\";
+    auto started = ClientFiles::Start(options, {});
+    REQUIRE(started);
+    ClientFiles& files = *started.value();
+
+    const char* saved = "WTF\\Account\\ME\\SavedVariables\\MyAddOn.lua";
+    const std::filesystem::path savedOnDisk = game.root / "WTF" / "Account" / "ME" / "SavedVariables" / "MyAddOn.lua";
+
+    // The first lookup lists the folders: the file is not there yet.
+    CHECK(ReadAll(files, 0, "WTF\\Account\\ME\\AddOns.txt", 1) == "MyAddOn: enabled");
+    CHECK_FALSE(files.Exists(saved, 1));
+
+    // The client writes it (CGGameUI::SaveSavedVariables 0x00527130, UnloadAddOns 0x005F5620). The table is the one
+    // listed before, as the client's own until SFile::RebuildHash 0x00423D70: the file is not found.
+    WriteText(savedOnDisk, "MyAddOnDB = 1");
+    CHECK_FALSE(files.Exists(saved, 1));
+    CHECK(ReadAll(files, 0, saved, 1) == "<missing>");
+
+    // RebuildHash: the next lookup lists again, and reads what the disk holds.
+    files.RefreshLooseFiles();
+    CHECK(files.Exists(saved, 1));
+    CHECK(ReadAll(files, 0, saved, 1) == "MyAddOnDB = 1");
+    CHECK(ReadAll(files, 0, "WTF\\Account\\ME\\AddOns.txt", 1) == "MyAddOn: enabled");
+
+    // Written again under the same name (no RebuildHash in the client then): the size is the disk's at each open.
+    WriteText(savedOnDisk, "MyAddOnDB = 12345");
+    CHECK(ReadAll(files, 0, saved, 1) == "MyAddOnDB = 12345");
+
+    // A file held open across the refresh still reads: it keeps what it was opened with.
+    auto held = files.Open(0, saved, 1);
+    REQUIRE(held);
+    files.RefreshLooseFiles();
+    char first[9] = {};
+    auto read = files.Read(held.value().token, 0, std::as_writable_bytes(std::span(first, 9)));
+    REQUIRE(read);
+    CHECK(std::string(first, read.value()) == "MyAddOnDB");
+    CHECK(files.Close(held.value().token));
+
+    // Removed (UnloadAddOns deletes the file of an addon that saves nothing), then RebuildHash: not found any more.
+    CHECK(files.Exists(saved, 1));
+    std::filesystem::remove(savedOnDisk);
+    files.RefreshLooseFiles();
+    CHECK_FALSE(files.Exists(saved, 1));
+    CHECK(ReadAll(files, 0, saved, 1) == "<missing>");
+    CHECK(ReadAll(files, 0, "WTF\\Account\\ME\\AddOns.txt", 1) == "MyAddOn: enabled");
+}
+
 TEST_CASE("a name not found is diagnosed: Storm's own lookup replayed, and the other forms of the name") {
     TempGame game;
     MakeGame(game);

@@ -156,6 +156,12 @@ namespace wxl::host::assets {
         /// table is listed again at its next use, with it.
         void SetDataPath2(std::string_view dataPath2);
 
+        /// SFile::RebuildHash 0x00423D70: the client made or removed a loose file (a saved variables file at a logout
+        /// or an interface reload, AddOns.txt, the interface folders) and cleared its table; ours is listed again at
+        /// its next use, so that the next lookup with flags & 3 sees the disk as it is now. Costs nothing here: the
+        /// listing is paid by that next lookup, once. A lookup already running keeps the table it took.
+        void RefreshLooseFiles();
+
         ~ClientFiles();
         ClientFiles(const ClientFiles&) = delete;
         ClientFiles& operator=(const ClientFiles&) = delete;
