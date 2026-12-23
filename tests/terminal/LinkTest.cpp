@@ -2,7 +2,7 @@
 // Built in x86 (the real pairing: x86 terminal, x64 engine) and in x64.
 //   wxl-host-link-<arch> --engine <path to wxl-host64.exe>
 // Also run as a child by the "no orphan" tests: wxl-host-link-<arch> --child <engine> <pid file>, and --child-paused, which
-// holds its own threads suspended past the heartbeat timeout before it dies.
+// holds its own threads suspended until its engine has told the heartbeat timeout and is still there, then dies.
 
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
@@ -15,6 +15,7 @@
 #include <array>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -42,9 +43,6 @@ namespace
         o.extraArguments = L"--workers 2";
         return o;
     }
-
-    /// Longer than the default heartbeat timeout (StartOptions::heartbeatTimeoutMs, 5000).
-    constexpr DWORD kPauseMs = 6500;
 
     /// Every other thread of this process, suspended and resumed: the terminal as a debugger, a dump or a detour being
     /// written holds it. Nothing between the first suspend and the last resume takes a lock a held thread may own
@@ -140,12 +138,27 @@ namespace
         }
     };
 
+    /// The log of the engine a --child-paused child starts, read by the child and then by its parent.
+    std::wstring PausedChildLog() { return TempFile(L"wxl-host-link-test-paused-child.log"); }
+
+    /// How a --child-paused child ends: by its own hand once its engine outlived the heartbeat timeout, or with what
+    /// went wrong before.
+    constexpr UINT kChildDied         = 9;
+    constexpr UINT kChildEngineEnded  = 13;  ///< the engine ended while the child's process lived
+    constexpr UINT kChildPauseNotTold = 14;  ///< the engine never told the timeout
+
     int Child(const wchar_t* engine, const wchar_t* pidFile, bool paused)
     {
         g_engine = engine;
         terminal::TerminalLink link;
         std::string            error;
-        if (!link.Start(Options(), error)) return 10;
+        terminal::StartOptions options = Options();
+        if (paused)
+        {
+            options.heartbeatTimeoutMs = kShortTimeoutMs;
+            options.logPath            = PausedChildLog();
+        }
+        if (!link.Start(options, error)) return 10;
         FILE* f = nullptr;
         _wfopen_s(&f, pidFile, L"w");
         if (!f) return 11;
@@ -153,14 +166,26 @@ namespace
         std::fclose(f);
         if (paused)
         {
-            // Held past the heartbeat timeout, then dead without a resume: the engine must still be there to be ended
-            // with this process, and must not stay after it.
+            // Held past the heartbeat timeout, then dead without a resume. The engine tells the timeout itself, in its
+            // log, at the tick where the rule before stopped it; it must be there after that line, to be ended with
+            // this process and not before it. No fixed sleep: the engine's ticks are longer than their 100 ms on a
+            // loaded machine, so its own line and its own process say where it stands.
+            LogWatch log;
+            if (!log.Open(options.logPath)) return 15;
             OtherThreads others;
             others.Suspend();
-            Sleep(kPauseMs);
+            bool told = false;
+            for (DWORD waited = 0; waited < kSeenDeadlineMs && !told; waited += 50)
+            {
+                if (WaitForSingleObject(link.EngineProcess(), 50) == WAIT_OBJECT_0) break;
+                told = log.Holds("terminal paused: no heartbeat");
+            }
+            const bool there = WaitForSingleObject(link.EngineProcess(), 0) == WAIT_TIMEOUT;
+            if (!there) TerminateProcess(GetCurrentProcess(), kChildEngineEnded);
+            if (!told) TerminateProcess(GetCurrentProcess(), kChildPauseNotTold);
         }
         // Die without a word: no Stop, no Shutdown, no destructor.
-        TerminateProcess(GetCurrentProcess(), 9);
+        TerminateProcess(GetCurrentProcess(), kChildDied);
         return 12;
     }
 }
@@ -475,11 +500,12 @@ TEST_CASE("link: an engine that stays paused is given up by its terminal")
 namespace
 {
     /// The child starts an engine, tells its pid and dies without a word (`mode`: --child, or --child-paused to die
-    /// while its threads are held past the heartbeat timeout): the engine is gone with it.
+    /// while its threads are held, once its engine has outlived the heartbeat timeout): the engine is gone with it.
     void EngineGoneWithChild(const wchar_t* mode, DWORD childTimeoutMs)
     {
         const std::wstring pidFile = TempFile(L"wxl-host-link-test-child.pid");
         DeleteFileW(pidFile.c_str());
+        DeleteFileW(PausedChildLog().c_str());
         std::wstring        command = L"\"" + g_self + L"\" " + mode + L" \"" + g_engine + L"\" \"" + pidFile + L"\"";
         STARTUPINFOW        startup{ sizeof startup };
         PROCESS_INFORMATION info{};
@@ -489,7 +515,8 @@ namespace
         GetExitCodeProcess(info.hProcess, &childCode);
         CloseHandle(info.hProcess);
         CloseHandle(info.hThread);
-        CHECK(childCode == 9);
+        // 13: its engine ended before it did; 14: its engine never told the timeout.
+        CHECK(childCode == kChildDied);
 
         FILE* f = nullptr;
         _wfopen_s(&f, pidFile.c_str(), L"r");
@@ -509,7 +536,19 @@ namespace
 
 TEST_CASE("link: a terminal that dies while paused leaves no engine behind")
 {
-    EngineGoneWithChild(L"--child-paused", 15000 + kPauseMs);
+    EngineGoneWithChild(L"--child-paused", 15000 + kSeenDeadlineMs);
+
+    // What the engine wrote: the timeout passed with the terminal held, by its own count, and it went on from there
+    // until the terminal's end. It neither stopped on the heartbeat nor gave the pause up.
+    LogWatch log;
+    REQUIRE(log.Open(PausedChildLog()));
+    REQUIRE(log.Holds("terminal paused: no heartbeat for "));
+    const char* told    = std::strstr(log.text, "terminal paused: no heartbeat for ");
+    const long  stillMs = std::strtol(told + std::strlen("terminal paused: no heartbeat for "), nullptr, 10);
+    MESSAGE("the engine told the pause after " << stillMs << " ms without a heartbeat");
+    CHECK(stillMs >= static_cast<long>(kShortTimeoutMs));
+    CHECK(!log.Holds("heartbeat stopped"));
+    CHECK(!log.Holds(": given up"));
 }
 
 TEST_CASE("link: the engine never outlives its terminal (job object)")
