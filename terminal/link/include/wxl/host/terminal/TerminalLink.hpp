@@ -2,9 +2,10 @@
 // suspended in a kill-on-close job object (the engine dies with the client: no orphan), waits for the
 // handshake, then runs two threads:
 //   receiver: drains the engine's rings and calls OnMessage handlers;
-//   watch:    heartbeat, the engine's life (its process and its heartbeat).
-// Any end of the engine that the terminal did not ask for goes to the fatal handler, once: there is no
-// fallback path. The extension's handler stops the game through the client's error path; tests record it.
+//   watch:    heartbeat, the engine's life (its process), its pauses (its heartbeat).
+// An engine whose heartbeat stands still while its process lives is paused: waited for, and given up after
+// kPauseGiveUpFactor heartbeat timeouts without a beat. Any end of the engine that the terminal did not ask for
+// goes to the fatal handler, once: there is no fallback path. The extension's handler stops the game through the client's error path; tests record it.
 //
 // No WarcraftXL SDK here: the same library serves the extension (x86), the integration tests and LinkBench
 // (x86 and x64).
@@ -53,7 +54,7 @@ namespace wxl::host::terminal
         /// 30 s: an 8.4 s start was measured before main() on a freshly built engine (the loader and the
         /// antivirus scan; wxl_docs: host/architecture/lifecycle.md#cold-start).
         uint32_t     handshakeTimeoutMs = 30000;
-        uint32_t     heartbeatTimeoutMs = 5000;  ///< 0 = never (a debugger on the engine)
+        uint32_t     heartbeatTimeoutMs = 5000;  ///< a peer silent this long, alive, is paused; 12 times it, given up; 0 = never
         uint32_t     forcedSpin         = 0;     ///< 0 = the engine decides, else SpinLevel + 1
         uint32_t     arenaBytes         = transport::kArenaBytes;
         bool         startReceiver      = true;  ///< false: the caller drains ReceiverInbox itself (bench)
@@ -85,6 +86,10 @@ namespace wxl::host::terminal
         /// Called once, from the thread that sees the engine end (the watch thread, or a caller whose call
         /// found the engine dead). Set before Start.
         void OnFatal(FatalHandler handler) { m_fatal = std::move(handler); }
+        /// Called on the watch thread when the engine's heartbeat has stood still for the timeout while its process
+        /// lives (paused, with how long in ms), and when it beats again (not paused, with how long the pause was).
+        /// Set before Start.
+        void OnEnginePause(std::function<void(bool paused, uint32_t stillMs)> handler) { m_onPause = std::move(handler); }
         void OnMessage(protocol::MessageId id, MessageHandler handler);
         /// Registers a wait-free callback for x64-to-x86 messages in [kPluginSlotBase..kPluginOpcodeMax].
         bool OnPluginMessage(uint16_t id, PluginMessageFn fn, void* user);
@@ -218,6 +223,7 @@ namespace wxl::host::terminal
         SRWLOCK                                                        m_pluginRegLock = SRWLOCK_INIT;
         FatalHandler                m_fatal;
         std::function<void()>       m_onReady;
+        std::function<void(bool, uint32_t)> m_onPause;
         std::atomic<bool>           m_fatalOnce{ false };
         std::atomic<bool>           m_stopping{ false };
         std::thread                 m_receiverThread;

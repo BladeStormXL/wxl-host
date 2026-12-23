@@ -30,6 +30,8 @@ namespace wxl::host::transport
     inline constexpr uint32_t kMaxRings      = 32;            ///< one doorbell bit each
     inline constexpr uint32_t kSyncSlots     = 32;            ///< one doorbell bit each; estimated count
     inline constexpr uint32_t kFaultChars    = 1024;
+    /// A peer silent for this many heartbeat timeouts in a row, its process alive, is given up: 60 s with the 5 s timeout.
+    inline constexpr uint32_t kPauseGiveUpFactor = 12;
     inline constexpr uint32_t kArenaBytes    = 32u << 20;     ///< Estimated: half the section; largest single lease
 
     enum class PeerState : uint32_t
@@ -101,7 +103,7 @@ namespace wxl::host::transport
         uint32_t  arenaBytes;
         uint32_t  releaseOffset;       ///< arena release table, one uint32_t per arena page
         uint32_t  forcedSpin;          ///< 0 = automatic, else SpinLevel + 1 (bench, setting); the terminal may change it live
-        uint32_t  heartbeatTimeoutMs;  ///< a peer whose heartbeat stands still this long is dead; 0 = never
+        uint32_t  heartbeatTimeoutMs;  ///< a peer silent this long, its process alive, is said paused, and given up kPauseGiveUpFactor times later; 0 = never
         uint32_t  terminalPad0;
         RingEntry rings[kMaxRings];
 

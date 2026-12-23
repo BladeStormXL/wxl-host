@@ -239,6 +239,7 @@ namespace wxl::host::link
         uint32_t       lastBeat     = LoadRelaxed(m_header->terminalHeartbeat);
         uint32_t       stillTicks   = 0;
         uint32_t       tick         = 0;
+        bool           paused       = false;
         runtime::Power power        = runtime::DetectPower();
         SpinLevel      level        = static_cast<SpinLevel>(LoadRelaxed(m_header->spinLevel));
         runtime::ThreadPlan plan;
@@ -252,14 +253,31 @@ namespace wxl::host::link
                 break;
             }
             ++tick;
-            // A heartbeat that stands still for the timeout, counted in our own ticks: a machine that sleeps
-            // stops both sides, so it never looks like a hang after the resume (wxl_docs: host/architecture/adaptive-spin.md).
-            const uint32_t beat = LoadRelaxed(m_header->terminalHeartbeat);
-            stillTicks          = beat == lastBeat ? stillTicks + 1 : 0;
-            lastBeat            = beat;
-            if (timeoutTicks && stillTicks >= timeoutTicks)
+            // A heartbeat that stands still for the timeout while the terminal's process lives is a pause, not a death: a
+            // debugger holding the client, a dump being written, its threads suspended while a detour is written. The
+            // process handle above tells the death at once. The pause is told and waited for; one that lasts
+            // kPauseGiveUpFactor timeouts without a single beat is given up, since a client that never comes back
+            // (its threads held for good) must not keep an engine, nor be kept from ending by it. Counted in our own
+            // ticks: a machine that sleeps stops both sides (wxl_docs: host/architecture/adaptive-spin.md).
+            const uint32_t beat  = LoadRelaxed(m_header->terminalHeartbeat);
+            const uint32_t still = stillTicks;
+            stillTicks           = beat == lastBeat ? stillTicks + 1 : 0;
+            lastBeat             = beat;
+            if (timeoutTicks && !paused && stillTicks >= timeoutTicks)
             {
-                RequestStop("terminal heartbeat stopped");
+                paused = true;
+                if (m_onPause) m_onPause(true, stillTicks * kWatchPeriodMs);
+            }
+            else if (paused && stillTicks == 0)
+            {
+                paused = false;
+                if (m_onPause) m_onPause(false, still * kWatchPeriodMs);
+            }
+            else if (paused && stillTicks >= timeoutTicks * kPauseGiveUpFactor)
+            {
+                RequestStop(std::format("terminal paused for {} ms without a heartbeat, its process alive: given up",
+                                        stillTicks * kWatchPeriodMs)
+                                .c_str());
                 break;
             }
             if (tick % 10 == 0) power = runtime::DetectPower();

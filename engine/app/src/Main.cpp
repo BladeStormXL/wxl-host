@@ -326,6 +326,14 @@ static int Run(int argc, wchar_t** argv)
         foundation::Log::Info("host: spin {} -> {} ({})", transport::SpinLevelName(from), transport::SpinLevelName(to), cause);
     });
 
+    link.OnTerminalPause([](bool paused, uint32_t stillMs) {
+        if (paused)
+            foundation::Log::Info("host: terminal paused: no heartbeat for {} ms and its process is alive (a debugger, a dump, its "
+                                  "threads suspended); waited for, and given up after {} ms of it",
+                                  stillMs, stillMs * transport::kPauseGiveUpFactor);
+        else foundation::Log::Info("host: terminal running again after {} ms without a heartbeat", stillMs);
+    });
+
     // The link's own messages.
     link.OnMessage(protocol::MessageId::Hello, [&link](const transport::RecordView& record) {
         if (const auto* hello = record.As<protocol::Hello>())
