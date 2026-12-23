@@ -253,11 +253,12 @@ namespace wxl::host::link
                 break;
             }
             ++tick;
-            // A heartbeat that stands still while the terminal's process lives is a pause, never a death: a debugger
-            // holding the client, a dump being written, its threads suspended while a detour is written. The process
-            // handle above is what tells the death, at once and whatever the client's threads were doing, so the engine
-            // waits here as long as the pause lasts and never outlives the process. Counted in our own ticks: a machine
-            // that sleeps stops both sides (wxl_docs: host/architecture/adaptive-spin.md).
+            // A heartbeat that stands still for the timeout while the terminal's process lives is a pause, not a death: a
+            // debugger holding the client, a dump being written, its threads suspended while a detour is written. The
+            // process handle above tells the death at once. The pause is told and waited for; one that lasts
+            // kPauseGiveUpFactor timeouts without a single beat is given up, since a client that never comes back
+            // (its threads held for good) must not keep an engine, nor be kept from ending by it. Counted in our own
+            // ticks: a machine that sleeps stops both sides (wxl_docs: host/architecture/adaptive-spin.md).
             const uint32_t beat  = LoadRelaxed(m_header->terminalHeartbeat);
             const uint32_t still = stillTicks;
             stillTicks           = beat == lastBeat ? stillTicks + 1 : 0;
@@ -271,6 +272,13 @@ namespace wxl::host::link
             {
                 paused = false;
                 if (m_onPause) m_onPause(false, still * kWatchPeriodMs);
+            }
+            else if (paused && stillTicks >= timeoutTicks * kPauseGiveUpFactor)
+            {
+                RequestStop(std::format("terminal paused for {} ms without a heartbeat, its process alive: given up",
+                                        stillTicks * kWatchPeriodMs)
+                                .c_str());
+                break;
             }
             if (tick % 10 == 0) power = runtime::DetectPower();
             const int64_t last   = m_lastFrameQpc.load(std::memory_order_relaxed);

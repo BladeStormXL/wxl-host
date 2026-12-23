@@ -156,10 +156,11 @@ namespace wxl::host::terminal
                 EngineEnded("unexpectedly");
                 return;
             }
-            // The engine's heartbeat standing still while its process lives is a pause (a debugger on the engine, its
-            // dump being written), never its end: the process handle above tells the end, and the job ends the engine
-            // with this process. Calls made meanwhile wait for the engine with their own timeouts. Counted in our own
-            // ticks: when the machine sleeps, both sides stop.
+            // The engine's heartbeat standing still for the timeout while its process lives is a pause (a debugger on the
+            // engine, its dump being written), not its end: the process handle above tells the end. The pause is told
+            // and waited for, the calls made meanwhile keeping their own timeouts; one that lasts kPauseGiveUpFactor
+            // timeouts without a single beat is given up, as an engine that never comes back. Counted in our own ticks:
+            // when the machine sleeps, both sides stop.
             const uint32_t beat  = LoadRelaxed(m_header->engineHeartbeat);
             const uint32_t still = stillTicks;
             stillTicks           = beat == lastBeat ? stillTicks + 1 : 0;
@@ -173,6 +174,12 @@ namespace wxl::host::terminal
             {
                 paused = false;
                 if (m_onPause) m_onPause(false, still * kWatchPeriodMs);
+            }
+            else if (paused && stillTicks >= timeoutTicks * kPauseGiveUpFactor && !m_stopping.load(std::memory_order_acquire))
+            {
+                Fail(Format("the engine stayed paused for %u ms without a heartbeat, its process alive: given up",
+                            stillTicks * kWatchPeriodMs));
+                return;
             }
         }
     }

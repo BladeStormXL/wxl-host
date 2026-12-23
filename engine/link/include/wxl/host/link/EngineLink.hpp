@@ -4,7 +4,8 @@
 //   requests: serves the synchronous slots, calls OnCall handlers;
 //   watch:    heartbeat, the terminal's life (its process), its pauses (its heartbeat), power and the spin level.
 // The engine stops when the terminal sends Shutdown or its process ends; it never outlives it. A terminal whose
-// heartbeat stands still while its process lives is paused, and the engine waits for it.
+// heartbeat stands still while its process lives is paused: the engine waits for it, and gives it up after
+// kPauseGiveUpFactor heartbeat timeouts without a beat.
 //
 // API used by the subsystems (file reads):
 //   OnMessage(id, fn(const RecordView&))   fire-and-forget messages from the terminal, on the ingest thread;

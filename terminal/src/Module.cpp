@@ -163,8 +163,9 @@ class Terminal : public Extension
         m_link.OnFatal([](const char* reason) { StopTheGame(reason); });
         m_link.OnEnginePause([](bool paused, uint32_t stillMs) {
             if (paused)
-                Log::Warn("terminal: engine paused: no heartbeat for {} ms and its process is alive (a debugger, a dump); waiting for it",
-                          stillMs);
+                Log::Warn("terminal: engine paused: no heartbeat for {} ms and its process is alive (a debugger, a dump); waited for, "
+                          "and given up after {} ms of it",
+                          stillMs, stillMs * wxl::host::transport::kPauseGiveUpFactor);
             else Log::Info("terminal: engine running again after {} ms without a heartbeat", stillMs);
         });
         m_link.OnReady([this, early] {

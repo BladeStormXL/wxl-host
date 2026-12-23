@@ -3,8 +3,9 @@
 // handshake, then runs two threads:
 //   receiver: drains the engine's rings and calls OnMessage handlers;
 //   watch:    heartbeat, the engine's life (its process), its pauses (its heartbeat).
-// An engine whose heartbeat stands still while its process lives is paused, not ended. Any end of the engine that the terminal did not ask for goes to the fatal handler, once: there is no
-// fallback path. The extension's handler stops the game through the client's error path; tests record it.
+// An engine whose heartbeat stands still while its process lives is paused: waited for, and given up after
+// kPauseGiveUpFactor heartbeat timeouts without a beat. Any end of the engine that the terminal did not ask for
+// goes to the fatal handler, once: there is no fallback path. The extension's handler stops the game through the client's error path; tests record it.
 //
 // No WarcraftXL SDK here: the same library serves the extension (x86), the integration tests and LinkBench
 // (x86 and x64).
@@ -53,7 +54,7 @@ namespace wxl::host::terminal
         /// 30 s: an 8.4 s start was measured before main() on a freshly built engine (the loader and the
         /// antivirus scan; wxl_docs: host/architecture/lifecycle.md#cold-start).
         uint32_t     handshakeTimeoutMs = 30000;
-        uint32_t     heartbeatTimeoutMs = 5000;  ///< a peer silent this long with its process alive is said paused; 0 = never said
+        uint32_t     heartbeatTimeoutMs = 5000;  ///< a peer silent this long, alive, is paused; 12 times it, given up; 0 = never
         uint32_t     forcedSpin         = 0;     ///< 0 = the engine decides, else SpinLevel + 1
         uint32_t     arenaBytes         = transport::kArenaBytes;
         bool         startReceiver      = true;  ///< false: the caller drains ReceiverInbox itself (bench)

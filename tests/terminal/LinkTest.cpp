@@ -15,8 +15,6 @@
 #include <array>
 #include <atomic>
 #include <cstdio>
-#include <fstream>
-#include <iterator>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -89,11 +87,58 @@ namespace
         return fn && fn(process) >= 0;
     }
 
-    std::string ReadAll(const std::wstring& path)
+    /// How long a test waits for the other side to see a pause or its end: the watch counts its own ticks, which
+    /// are longer than their 100 ms on a loaded machine.
+    constexpr DWORD    kSeenDeadlineMs = 20000;
+    /// A heartbeat timeout short enough to reach the give-up limit (kPauseGiveUpFactor of them) in a test.
+    constexpr uint32_t kShortTimeoutMs = 500;
+
+    template <class Condition>
+    bool WaitUntil(Condition&& met, DWORD deadlineMs)
     {
-        std::ifstream in(path.c_str(), std::ios::binary);
-        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        for (DWORD waited = 0; waited < deadlineMs; waited += 25)
+        {
+            if (met()) return true;
+            Sleep(25);
+        }
+        return met();
     }
+
+    /// The engine's log, read while this process's other threads may be held: opened before, read into a fixed
+    /// table, nothing allocated.
+    struct LogWatch
+    {
+        HANDLE file = INVALID_HANDLE_VALUE;
+        char   text[1 << 16];
+
+        ~LogWatch()
+        {
+            if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+        }
+        bool Open(const std::wstring& path)
+        {
+            file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                               0, nullptr);
+            return file != INVALID_HANDLE_VALUE;
+        }
+        bool Holds(const char* what)
+        {
+            DWORD read = 0;
+            SetFilePointer(file, 0, nullptr, FILE_BEGIN);
+            if (!ReadFile(file, text, sizeof text - 1, &read, nullptr)) return false;
+            text[read] = 0;
+            return std::strstr(text, what) != nullptr;
+        }
+        bool WaitFor(const char* what, DWORD deadlineMs)
+        {
+            for (DWORD waited = 0; waited < deadlineMs; waited += 50)
+            {
+                if (Holds(what)) return true;
+                Sleep(50);
+            }
+            return Holds(what);
+        }
+    };
 
     int Child(const wchar_t* engine, const wchar_t* pidFile, bool paused)
     {
@@ -296,7 +341,7 @@ TEST_CASE("link: a missing engine fails the start with a reason")
     CHECK(error.find("cannot start the engine") != std::string::npos);
 }
 
-TEST_CASE("link: a terminal paused longer than the heartbeat timeout keeps its engine")
+TEST_CASE("link: a terminal paused past the heartbeat timeout keeps its engine")
 {
     terminal::TerminalLink link;
     std::atomic<int>       fatal{ 0 };
@@ -306,17 +351,21 @@ TEST_CASE("link: a terminal paused longer than the heartbeat timeout keeps its e
     DeleteFileW(options.logPath.c_str());
     std::string error;
     REQUIRE_MESSAGE(link.Start(options, error), error);
+    LogWatch log;
+    REQUIRE(log.Open(options.logPath));
 
-    // Every thread of the terminal but this one stands still, its watch thread included: no heartbeat.
+    // Every thread of the terminal but this one stands still, its watch thread included: no heartbeat. Held until
+    // the engine has said it sees the pause, however long its ticks are on a loaded machine.
     OtherThreads others;
     others.Suspend();
-    Sleep(kPauseMs);
+    const bool  seen              = log.WaitFor("terminal paused", kSeenDeadlineMs);
     const DWORD engineWhilePaused = WaitForSingleObject(link.EngineProcess(), 0);
     others.Resume();
+    CHECK(seen);
     CHECK(engineWhilePaused == WAIT_TIMEOUT);  // the engine is still there
 
     // And the session goes on.
-    Sleep(500);
+    CHECK(log.WaitFor("terminal running again", kSeenDeadlineMs));
     protocol::BenchEcho      echo{ 11, 0, 77 };
     protocol::BenchEchoReply reply{};
     CHECK(link.CallCopy(static_cast<uint32_t>(protocol::MessageId::BenchEcho), &echo, sizeof echo, &reply, sizeof reply, nullptr, nullptr, 0,
@@ -331,14 +380,11 @@ TEST_CASE("link: a terminal paused longer than the heartbeat timeout keeps its e
     CHECK(WaitForSingleObject(process, 3000) == WAIT_OBJECT_0);
     CloseHandle(process);
     CHECK(fatal.load() == 0);
-    // The engine saw the pause and its end, and said so.
-    const std::string log = ReadAll(options.logPath);
-    CHECK(log.find("terminal paused") != std::string::npos);
-    CHECK(log.find("terminal running again") != std::string::npos);
-    CHECK(log.find("heartbeat stopped") == std::string::npos);
+    CHECK(!log.Holds(": given up"));
+    CHECK(!log.Holds("heartbeat stopped"));
 }
 
-TEST_CASE("link: an engine paused longer than the heartbeat timeout is not ended")
+TEST_CASE("link: an engine paused past the heartbeat timeout is not ended")
 {
     terminal::TerminalLink link;
     std::atomic<int>       fatal{ 0 }, paused{ 0 }, resumed{ 0 };
@@ -347,14 +393,13 @@ TEST_CASE("link: an engine paused longer than the heartbeat timeout is not ended
     std::string error;
     REQUIRE_MESSAGE(link.Start(Options(), error), error);
 
+    // Held until the terminal has seen the pause.
     REQUIRE(HoldProcess(link.EngineProcess(), true));
-    Sleep(kPauseMs);
-    CHECK(paused.load() == 1);
+    CHECK(WaitUntil([&] { return paused.load() == 1; }, kSeenDeadlineMs));
     CHECK(fatal.load() == 0);
     CHECK(WaitForSingleObject(link.EngineProcess(), 0) == WAIT_TIMEOUT);  // not ended with the job
     REQUIRE(HoldProcess(link.EngineProcess(), false));
-    Sleep(500);
-    CHECK(resumed.load() == 1);
+    CHECK(WaitUntil([&] { return resumed.load() == 1; }, kSeenDeadlineMs));
 
     protocol::BenchEcho      echo{ 12, 0, 78 };
     protocol::BenchEchoReply reply{};
@@ -364,6 +409,67 @@ TEST_CASE("link: an engine paused longer than the heartbeat timeout is not ended
     CHECK(fatal.load() == 0);
     link.Stop();
     CHECK(fatal.load() == 0);
+}
+
+TEST_CASE("link: a terminal that stays paused is given up by its engine")
+{
+    terminal::TerminalLink link;
+    std::atomic<int>       fatal{ 0 };
+    link.OnFatal([&](const char*) { fatal++; });
+    terminal::StartOptions options = Options();
+    options.heartbeatTimeoutMs     = kShortTimeoutMs;  // given up after kPauseGiveUpFactor of them
+    options.logPath                = TempFile(L"wxl-host-link-test-given-up-terminal.log");
+    DeleteFileW(options.logPath.c_str());
+    std::string error;
+    REQUIRE_MESSAGE(link.Start(options, error), error);
+    LogWatch log;
+    REQUIRE(log.Open(options.logPath));
+
+    OtherThreads others;
+    others.Suspend();
+    const ULONGLONG start = GetTickCount64();
+    const DWORD     ended = WaitForSingleObject(link.EngineProcess(), kSeenDeadlineMs);
+    const ULONGLONG took  = GetTickCount64() - start;
+    others.Resume();
+    CHECK(ended == WAIT_OBJECT_0);
+    // Not at the pause's start, as the rule before did: only once it lasted the whole limit.
+    CHECK(took >= kShortTimeoutMs * (kPauseGiveUpFactor - 1));
+    MESSAGE("the engine gave the terminal up after " << took << " ms");
+    CHECK(log.Holds("terminal paused: no heartbeat"));
+    CHECK(log.Holds("host: stopped (terminal paused for "));
+    CHECK(log.Holds("without a heartbeat, its process alive: given up)"));
+    // The terminal, running again, finds its engine gone.
+    CHECK(WaitUntil([&] { return fatal.load() == 1; }, 5000));
+}
+
+TEST_CASE("link: an engine that stays paused is given up by its terminal")
+{
+    terminal::TerminalLink link;
+    std::atomic<int>       fatal{ 0 }, paused{ 0 };
+    std::string            reason;
+    link.OnFatal([&](const char* r) {
+        reason = r;
+        fatal++;
+    });
+    link.OnEnginePause([&](bool isPaused, uint32_t) { paused += isPaused ? 1 : 0; });
+    terminal::StartOptions options = Options();
+    options.heartbeatTimeoutMs     = kShortTimeoutMs;
+    std::string error;
+    REQUIRE_MESSAGE(link.Start(options, error), error);
+
+    REQUIRE(HoldProcess(link.EngineProcess(), true));
+    const ULONGLONG start   = GetTickCount64();
+    const bool      givenUp = WaitUntil([&] { return fatal.load() == 1; }, kSeenDeadlineMs);
+    const ULONGLONG took    = GetTickCount64() - start;
+    CHECK(givenUp);
+    CHECK(paused.load() == 1);
+    CHECK(took >= kShortTimeoutMs * (kPauseGiveUpFactor - 1));
+    MESSAGE("fatal reason after " << took << " ms: " << reason);
+    CHECK(reason.find("the engine stayed paused for ") != std::string::npos);
+    CHECK(reason.find("given up") != std::string::npos);
+    CHECK(WaitForSingleObject(link.EngineProcess(), 3000) == WAIT_OBJECT_0);  // ended with the job
+    Sleep(300);
+    CHECK(fatal.load() == 1);
 }
 
 namespace

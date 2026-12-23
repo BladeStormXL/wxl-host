@@ -329,8 +329,8 @@ static int Run(int argc, wchar_t** argv)
     link.OnTerminalPause([](bool paused, uint32_t stillMs) {
         if (paused)
             foundation::Log::Info("host: terminal paused: no heartbeat for {} ms and its process is alive (a debugger, a dump, its "
-                                  "threads suspended); waiting for it",
-                                  stillMs);
+                                  "threads suspended); waited for, and given up after {} ms of it",
+                                  stillMs, stillMs * transport::kPauseGiveUpFactor);
         else foundation::Log::Info("host: terminal running again after {} ms without a heartbeat", stillMs);
     });
 
