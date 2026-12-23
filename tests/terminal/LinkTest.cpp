@@ -28,11 +28,13 @@ namespace
     std::wstring g_engine;
     std::wstring g_self;
 
+    /// A file of this test in the temporary folder. The x86 and the x64 builds of the test may run at the same time:
+    /// each has its own names.
     std::wstring TempFile(const wchar_t* name)
     {
         wchar_t dir[MAX_PATH];
         GetTempPathW(MAX_PATH, dir);
-        return std::wstring(dir) + name;
+        return std::wstring(dir) + (sizeof(void*) == 8 ? L"x64-" : L"x86-") + name;
     }
 
     terminal::StartOptions Options()
