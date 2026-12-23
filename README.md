@@ -39,4 +39,21 @@ ctest --test-dir build/x86 -C Release --output-on-failure
 
 `--test` runs the tests of both trees under wine; `--wow` adds the tests that read the game's files (read only).
 
-Documentation: `wxl_docs/host`
+## The link's life
+
+The terminal (in `Wow.exe`) and the engine (`wxl-host64.exe`) each watch the other in two ways.
+
+- **Its process.** Each side holds a handle of the other's process: its end is seen at once, whatever its threads were doing. The engine then stops ("terminal exited"); the terminal reports the engine's end with its exit code and ends the game. The engine also runs in a job object that the system ends with the client, however the client ends.
+- **Its heartbeat.** Each side's watch thread adds one to its counter in the shared section every 100 ms and reads the other's. A counter that stands still while the process lives is a **pause**, not a death: a debugger holding the process, a dump being written, every thread suspended while a detour is written.
+
+What a still heartbeat does, with `heartbeatTimeoutMs` (5000 ms; 0 turns the rule off):
+
+| Silence, the process alive | The engine, about the terminal | The terminal, about the engine |
+| --- | --- | --- |
+| one timeout (5 s) | logs `host: terminal paused: no heartbeat for N ms ...` and waits | logs `terminal: engine paused: no heartbeat for N ms ...` and waits |
+| a beat comes back | logs `host: terminal running again after N ms without a heartbeat` | logs `terminal: engine running again after N ms without a heartbeat` |
+| twelve timeouts in a row (60 s) | stops: `host: stopped (terminal paused for N ms without a heartbeat, its process alive: given up)` | ends the engine and the game: `the engine stayed paused for N ms without a heartbeat, its process alive: given up` |
+
+The silence is counted in the watch thread's own ticks, so a machine that sleeps stops both counts. The other limits are not changed by a pause: a call the engine does not answer and a frame it does not publish still end on their own timeouts.
+
+Documentation: `wxl_docs/host`. Its page `host/architecture/lifecycle.md`, which the comments of the link name, describes the heartbeat as it was before the pause rule (a silence of one timeout ended the session); this section is the rule the code follows.
