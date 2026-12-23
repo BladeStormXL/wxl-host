@@ -239,6 +239,7 @@ namespace wxl::host::link
         uint32_t       lastBeat     = LoadRelaxed(m_header->terminalHeartbeat);
         uint32_t       stillTicks   = 0;
         uint32_t       tick         = 0;
+        bool           paused       = false;
         runtime::Power power        = runtime::DetectPower();
         SpinLevel      level        = static_cast<SpinLevel>(LoadRelaxed(m_header->spinLevel));
         runtime::ThreadPlan plan;
@@ -252,15 +253,24 @@ namespace wxl::host::link
                 break;
             }
             ++tick;
-            // A heartbeat that stands still for the timeout, counted in our own ticks: a machine that sleeps
-            // stops both sides, so it never looks like a hang after the resume (wxl_docs: host/architecture/adaptive-spin.md).
-            const uint32_t beat = LoadRelaxed(m_header->terminalHeartbeat);
-            stillTicks          = beat == lastBeat ? stillTicks + 1 : 0;
-            lastBeat            = beat;
-            if (timeoutTicks && stillTicks >= timeoutTicks)
+            // A heartbeat that stands still while the terminal's process lives is a pause, never a death: a debugger
+            // holding the client, a dump being written, its threads suspended while a detour is written. The process
+            // handle above is what tells the death, at once and whatever the client's threads were doing, so the engine
+            // waits here as long as the pause lasts and never outlives the process. Counted in our own ticks: a machine
+            // that sleeps stops both sides (wxl_docs: host/architecture/adaptive-spin.md).
+            const uint32_t beat  = LoadRelaxed(m_header->terminalHeartbeat);
+            const uint32_t still = stillTicks;
+            stillTicks           = beat == lastBeat ? stillTicks + 1 : 0;
+            lastBeat             = beat;
+            if (timeoutTicks && !paused && stillTicks >= timeoutTicks)
             {
-                RequestStop("terminal heartbeat stopped");
-                break;
+                paused = true;
+                if (m_onPause) m_onPause(true, stillTicks * kWatchPeriodMs);
+            }
+            else if (paused && stillTicks == 0)
+            {
+                paused = false;
+                if (m_onPause) m_onPause(false, still * kWatchPeriodMs);
             }
             if (tick % 10 == 0) power = runtime::DetectPower();
             const int64_t last   = m_lastFrameQpc.load(std::memory_order_relaxed);

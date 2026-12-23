@@ -147,6 +147,7 @@ namespace wxl::host::terminal
         const uint32_t timeoutTicks = m_header->heartbeatTimeoutMs / kWatchPeriodMs;
         uint32_t       lastBeat     = LoadRelaxed(m_header->engineHeartbeat);
         uint32_t       stillTicks   = 0;
+        bool           paused       = false;
         while (!m_stopping.load(std::memory_order_acquire))
         {
             FetchAdd(m_header->terminalHeartbeat, 1);
@@ -155,14 +156,23 @@ namespace wxl::host::terminal
                 EngineEnded("unexpectedly");
                 return;
             }
-            // Counted in our own ticks: when the machine sleeps, both sides stop and nothing looks frozen after.
-            const uint32_t beat = LoadRelaxed(m_header->engineHeartbeat);
-            stillTicks          = beat == lastBeat ? stillTicks + 1 : 0;
-            lastBeat            = beat;
-            if (timeoutTicks && stillTicks >= timeoutTicks && !m_stopping.load(std::memory_order_acquire))
+            // The engine's heartbeat standing still while its process lives is a pause (a debugger on the engine, its
+            // dump being written), never its end: the process handle above tells the end, and the job ends the engine
+            // with this process. Calls made meanwhile wait for the engine with their own timeouts. Counted in our own
+            // ticks: when the machine sleeps, both sides stop.
+            const uint32_t beat  = LoadRelaxed(m_header->engineHeartbeat);
+            const uint32_t still = stillTicks;
+            stillTicks           = beat == lastBeat ? stillTicks + 1 : 0;
+            lastBeat             = beat;
+            if (timeoutTicks && !paused && stillTicks >= timeoutTicks)
             {
-                Fail(Format("the engine's heartbeat stood still for %u ms (hung engine)", stillTicks * kWatchPeriodMs));
-                return;
+                paused = true;
+                if (m_onPause) m_onPause(true, stillTicks * kWatchPeriodMs);
+            }
+            else if (paused && stillTicks == 0)
+            {
+                paused = false;
+                if (m_onPause) m_onPause(false, still * kWatchPeriodMs);
             }
         }
     }

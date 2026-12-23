@@ -161,6 +161,12 @@ class Terminal : public Extension
         m_loader         = ReadLoaderTimes();
 
         m_link.OnFatal([](const char* reason) { StopTheGame(reason); });
+        m_link.OnEnginePause([](bool paused, uint32_t stillMs) {
+            if (paused)
+                Log::Warn("terminal: engine paused: no heartbeat for {} ms and its process is alive (a debugger, a dump); waiting for it",
+                          stillMs);
+            else Log::Info("terminal: engine running again after {} ms without a heartbeat", stillMs);
+        });
         m_link.OnReady([this, early] {
             const auto& t    = m_link.Times();
             const bool  main = GetCurrentThreadId() == m_startThread;

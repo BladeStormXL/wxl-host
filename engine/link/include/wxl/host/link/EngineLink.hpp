@@ -2,8 +2,9 @@
 // answers the handshake, then runs three threads:
 //   ingest:   the caller of RunIngest (the frame thread): drains the terminal's rings, calls OnMessage handlers;
 //   requests: serves the synchronous slots, calls OnCall handlers;
-//   watch:    heartbeat, the terminal's life (its process and its heartbeat), power and the spin level.
-// The engine stops when the terminal sends Shutdown or dies; it never outlives it.
+//   watch:    heartbeat, the terminal's life (its process), its pauses (its heartbeat), power and the spin level.
+// The engine stops when the terminal sends Shutdown or its process ends; it never outlives it. A terminal whose
+// heartbeat stands still while its process lives is paused, and the engine waits for it.
 //
 // API used by the subsystems (file reads):
 //   OnMessage(id, fn(const RecordView&))   fire-and-forget messages from the terminal, on the ingest thread;
@@ -69,6 +70,11 @@ namespace wxl::host::link
         {
             m_onSpin = std::move(fn);
         }
+
+        /// Called on the watch thread when the terminal's heartbeat has stood still for the timeout while its process
+        /// lives (paused, with how long in ms), and when it beats again (not paused, with how long the pause was); for
+        /// the log. Set before Start.
+        void OnTerminalPause(std::function<void(bool paused, uint32_t stillMs)> fn) { m_onPause = std::move(fn); }
 
         /// The thread plan decides the spin level (wxl_docs: host/architecture/adaptive-spin.md).
         void SetSpinInputs(int32_t spareCores) { m_spareCores = spareCores; }
@@ -155,6 +161,7 @@ namespace wxl::host::link
         SRWLOCK                                                         m_pluginRegLock = SRWLOCK_INIT;
 
         std::function<void(transport::SpinLevel, transport::SpinLevel, const char*)> m_onSpin;
+        std::function<void(bool, uint32_t)> m_onPause;
         int32_t m_spareCores = 0;
 
         std::thread           m_requestsThread;

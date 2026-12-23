@@ -101,7 +101,7 @@ namespace wxl::host::transport
         uint32_t  arenaBytes;
         uint32_t  releaseOffset;       ///< arena release table, one uint32_t per arena page
         uint32_t  forcedSpin;          ///< 0 = automatic, else SpinLevel + 1 (bench, setting); the terminal may change it live
-        uint32_t  heartbeatTimeoutMs;  ///< a peer whose heartbeat stands still this long is dead; 0 = never
+        uint32_t  heartbeatTimeoutMs;  ///< a peer whose heartbeat stands still this long while its process lives is said paused; 0 = never
         uint32_t  terminalPad0;
         RingEntry rings[kMaxRings];
 
